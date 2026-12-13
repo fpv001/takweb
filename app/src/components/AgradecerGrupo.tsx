@@ -32,6 +32,8 @@ const textos = {
     send: 'Enviar',
     sending: 'Enviando...',
     needSomething: 'Ponle estrellas a alguien o elige una propina.',
+    needStars: 'Ponle estrellas a alguien.',
+    needTip: 'Elige una propina.',
     saveError: 'No se pudo guardar todo. Intenta de nuevo.',
     tipError: 'Tu calificación quedó guardada, pero la propina no se pudo procesar.',
     thanks: '¡Gracias!',
@@ -58,6 +60,8 @@ const textos = {
     send: 'Send',
     sending: 'Sending...',
     needSomething: 'Rate someone or choose a tip.',
+    needStars: 'Rate someone.',
+    needTip: 'Choose a tip.',
     saveError: 'We could not save everything. Please try again.',
     tipError: 'Your rating was saved, but the tip could not be processed.',
     thanks: 'Thank you!',
@@ -86,9 +90,12 @@ type Props = {
   conLugar: boolean
   onBack: () => void
   onRatePlace: () => void
+  // Lo que pide el negocio (Configuración del panel): reseñas, propinas o ambas
+  conResena?: boolean
+  conPropina?: boolean
 }
 
-export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLugar, onBack, onRatePlace }: Props) {
+export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLugar, onBack, onRatePlace, conResena = true, conPropina = true }: Props) {
   const t = textos[detectLang()]
   const [personas, setPersonas] = useState<Persona[] | null>(null)
   const [estrellas, setEstrellas] = useState<Record<string, number>>({})
@@ -121,7 +128,10 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
 
   async function enviar() {
     if (!personas?.length || saving) return
-    if (!alguienCalificado && !total) { setError(t.needSomething); return }
+    if (!alguienCalificado && !total && !(comentario.trim() && !conResena)) {
+      setError(conResena && conPropina ? t.needSomething : conResena ? t.needStars : t.needTip)
+      return
+    }
     if (faltanEstrellasPlatillos(elegidos)) { setError(mensajeFaltanEstrellas()); return }
     setSaving(true)
     setError('')
@@ -221,6 +231,7 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
       <main className="tk-gcard">
         <Btn variant="text" icon="back" onClick={onBack}>{t.back}</Btn>
         <div>
+          {conResena && <>
           <h2 className="tk-gtitle">{t.rateEach}</h2>
           <div className="tk-group-rates">
             {(personas ?? []).map(p => (
@@ -243,15 +254,17 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
             ))}
           </div>
 
+          </>}
+
           <label className="tk-field">
             <span className="tk-sr">{t.comment}</span>
             <textarea className="tk-textarea" placeholder={t.comment} value={comentario} onChange={e => setComentario(e.target.value)} rows={3} />
           </label>
 
-          <PlatillosCalificar platillos={platillos} elegidos={elegidos} marcarFaltantes={!!error}
-            titulo={t.dishesTitle} subtitulo={t.dishesSub} onChange={v => { setError(''); setElegidos(v) }} />
+          {conResena && <PlatillosCalificar platillos={platillos} elegidos={elegidos} marcarFaltantes={!!error}
+            titulo={t.dishesTitle} subtitulo={t.dishesSub} onChange={v => { setError(''); setElegidos(v) }} />}
 
-          <section className="tk-group-tip">
+          {conPropina && <section className="tk-group-tip">
             <h2 className="tk-gtitle" style={{ marginBottom: 4 }}>{t.tipTitle}</h2>
             <p className="tk-dishes__sub">{t.tipSub}</p>
             <div className="tk-segment" role="radiogroup" aria-label={t.tipTitle}>
@@ -285,7 +298,7 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
                   : t.breakdown(n, formatMXN(centavos / 100))}
               </p>
             )}
-          </section>
+          </section>}
 
           {error && <Alert>{error}</Alert>}
 

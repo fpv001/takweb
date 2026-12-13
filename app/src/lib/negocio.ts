@@ -22,22 +22,42 @@ export function bienvenidaNegocio(tipo?: string | null) {
 }
 
 // Módulos que se activan por defecto al dar de alta un negocio de cada tipo.
-// Propinas = colaboradores con pulsera/NFC. Docks = reseñas por NFC (siempre disponibles).
-export type Modulos = { docks: boolean; propinas: boolean }
+// propinas = módulo de equipo (colaboradores con pulsera/NFC). Docks = reseñas por NFC.
+// pedir_resena / pedir_propina = lo que ve el cliente al agradecer a alguien del equipo.
+export type Modulos = { docks: boolean; propinas: boolean; pedir_resena: boolean; pedir_propina: boolean }
 
 export function modulosPorDefecto(tipo?: string | null): Modulos {
   const t = etiquetasNegocio(tipo).tipo
-  return { docks: true, propinas: t !== 'tienda' }
+  // Las propinas con pago aún no están conectadas (Conekta): los negocios nuevos arrancan solo con reseñas
+  return { docks: true, propinas: t !== 'tienda', pedir_resena: true, pedir_propina: false }
 }
 
 export function modulosDe(hotel: { modulos?: Partial<Modulos> | null } | null | undefined): Modulos {
-  return { docks: true, propinas: true, ...(hotel?.modulos ?? {}) }
+  return { docks: true, propinas: true, pedir_resena: true, pedir_propina: true, ...(hotel?.modulos ?? {}) }
 }
+
+// Qué se le pide al cliente cuando toca la pulsera o elige a alguien en un dock
+export type FlujoCliente = 'ambos' | 'resena' | 'propina'
+
+export function flujoDe(m: Pick<Modulos, 'pedir_resena' | 'pedir_propina'>): FlujoCliente {
+  if (m.pedir_resena && m.pedir_propina) return 'ambos'
+  return m.pedir_propina ? 'propina' : 'resena'
+}
+
+export function camposFlujo(f: FlujoCliente): Pick<Modulos, 'pedir_resena' | 'pedir_propina'> {
+  return { pedir_resena: f !== 'propina', pedir_propina: f !== 'resena' }
+}
+
+export const OPCIONES_FLUJO: { value: FlujoCliente; label: string; desc: string }[] = [
+  { value: 'ambos', label: 'Reseñas y propinas', desc: 'El cliente califica y puede dejar propina' },
+  { value: 'resena', label: 'Solo reseñas', desc: 'El cliente califica; no se muestra nada de propinas' },
+  { value: 'propina', label: 'Solo propinas', desc: 'El cliente deja propina; no se le pide reseña' },
+]
 
 // Nombre del plan según módulos activos (se muestra en admin; el precio se captura aparte)
 export function nombrePlan(m: Modulos) {
-  if (m.docks && m.propinas) return 'Docks + propinas'
-  if (m.propinas) return 'Solo propinas'
+  if (m.docks && m.propinas) return 'Docks + equipo'
+  if (m.propinas) return 'Solo equipo'
   return 'Solo docks'
 }
 

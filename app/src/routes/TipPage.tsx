@@ -64,6 +64,12 @@ const translations = {
     dishesTitle: (n: string) => `¿Qué te trajo ${n}?`,
     dishesSub: 'Toca los platillos que probaste y califícalos',
     dishesThanks: (n: number) => n === 1 ? 'También guardamos la calificación de tu platillo.' : `También guardamos la calificación de tus ${n} platillos.`,
+    reviewOnly: 'Calificar su servicio',
+    reviewOnlyDesc: 'Cuéntanos cómo te atendió',
+    tipOnlyMode: 'Dejar propina',
+    sendReview: 'Enviar reseña',
+    googleDone: 'Tu comentario está copiado: pégalo en Google y publícalo. ¡Gracias por tu reseña!',
+    footerReviews: 'Reseñas por',
   },
   en: {
     labelAmount: 'How much would you like to leave?',
@@ -117,10 +123,19 @@ const translations = {
     dishesTitle: (n: string) => `What did ${n} bring you?`,
     dishesSub: 'Tap the dishes you tried and rate them',
     dishesThanks: (n: number) => n === 1 ? 'We also saved your dish rating.' : `We also saved the ratings for your ${n} dishes.`,
+    reviewOnly: 'Rate their service',
+    reviewOnlyDesc: 'Tell us how they did',
+    tipOnlyMode: 'Leave a tip',
+    sendReview: 'Send review',
+    googleDone: 'Your comment is copied: paste it on Google and post it. Thank you for your review!',
+    footerReviews: 'Reviews by',
   },
 }
 
 type Hotel = { id: string; nombre: string; tipo: string | null; google_place_id: string | null }
+// Qué pide este negocio: reseñas, propinas o ambas (se configura en el panel)
+type Flujo = { pedir_resena: boolean; pedir_propina: boolean }
+const FLUJO_COMPLETO: Flujo = { pedir_resena: true, pedir_propina: true }
 type Colaborador = {
   id: string; nombre: string; puesto: string | null
   foto_url: string | null; hotel_id: string
@@ -175,6 +190,7 @@ export function TipPage({ linkId }: Props) {
 
   const [colaborador, setColaborador] = useState<Colaborador | null>(null)
   const [hotel, setHotel] = useState<Hotel | null>(null)
+  const [flujo, setFlujo] = useState<Flujo | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [step, setStep] = useState<Step>('landing')
   const [hasVisited, setHasVisited] = useState(false)
@@ -232,15 +248,20 @@ export function TipPage({ linkId }: Props) {
       .maybeSingle()
 
     if (error || !data) { setNotFound(true); document.title = 'tak'; return }
-    setColaborador(data as Colaborador)
-    document.title = `Agradece a: ${data.nombre.toLowerCase().replace(/(^|\s)\p{L}/gu, (c: string) => c.toUpperCase())} · tak!`
+    const col = data as Colaborador
+    document.title = `Agradece a: ${col.nombre.toLowerCase().replace(/(^|\s)\p{L}/gu, (c: string) => c.toUpperCase())} · tak!`
 
-    const { data: hotelData, error: hotelError } = await supabase
-      .rpc('get_hotel_publico', { p_hotel_id: data.hotel_id })
-      .maybeSingle()
+    const [{ data: hotelData, error: hotelError }, { data: flujoData, error: flujoError }] = await Promise.all([
+      supabase.rpc('get_hotel_publico', { p_hotel_id: col.hotel_id }).maybeSingle(),
+      supabase.rpc('get_flujo_publico', { p_hotel_id: col.hotel_id }).maybeSingle(),
+    ])
 
     if (hotelError) console.error('Error cargando hotel:', hotelError)
     if (hotelData) setHotel(hotelData as Hotel)
+    // Si la consulta falla se muestra el flujo completo de siempre
+    if (flujoError) console.error('Error cargando flujo del negocio:', flujoError)
+    setFlujo((flujoData as Flujo | null) ?? FLUJO_COMPLETO)
+    setColaborador(col)
 
     if (dockLink) {
       const { data: dock } = await supabase.rpc('get_punto_publico', { p_link: dockLink }).maybeSingle()
@@ -253,6 +274,19 @@ export function TipPage({ linkId }: Props) {
       }
     }
   }
+
+  const conResena = flujo?.pedir_resena ?? true
+  const conPropina = flujo?.pedir_propina ?? true
+
+  // Sin propinas no hay paso de pago: si se recargó la pestaña al volver de Google, se da por terminado
+  useEffect(() => {
+    if (flujo && !flujo.pedir_propina && step === 'tip') {
+      borrarFlow(linkId)
+      setSuccessMessage(t.googleDone)
+      setSuccessType('review')
+      setStep('success')
+    }
+  }, [flujo, step])
 
   // Campo extra para cada reseña: el dock de origen, si lo hay
   const origen = puntoId ? { punto_id: puntoId } : {}
@@ -326,9 +360,16 @@ export function TipPage({ linkId }: Props) {
     setCopiedNotice(!!texto)
     setGoogleOpened(true)
     setCameFromReview(true)
-    setStep('tip')
     const estrellas = starRating
-    guardarFlow(linkId, { reviewId: null, estrellas, texto })
+    if (conPropina) {
+      setStep('tip')
+      guardarFlow(linkId, { reviewId: null, estrellas, texto })
+    } else {
+      // Solo reseñas: al abrir Google ya terminó; la reseña se guarda en segundo plano
+      setSuccessMessage(texto ? t.googleDone : t.successReview)
+      setSuccessType('review')
+      setStep('success')
+    }
     localStorage.setItem(`tak_google_${hotel.id}`, Date.now().toString())
     localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
 
@@ -349,7 +390,7 @@ export function TipPage({ linkId }: Props) {
           })
         if (error) throw error
         setPendingReviewId(id)
-        guardarFlow(linkId, { reviewId: id, estrellas, texto })
+        if (conPropina) guardarFlow(linkId, { reviewId: id, estrellas, texto })
         await guardarPlatillos(id)
         return id
       } catch (err) {
@@ -521,7 +562,7 @@ export function TipPage({ linkId }: Props) {
     </>
   )
 
-  const footer = <p className="tk-gfoot">{t.footer} <strong>tak!</strong></p>
+  const footer = <p className="tk-gfoot">{conPropina ? t.footer : t.footerReviews} <strong>tak!</strong></p>
 
   if (notFound) return (
     <div className="tk-guest">
@@ -537,7 +578,7 @@ export function TipPage({ linkId }: Props) {
     </div>
   )
 
-  if (!colaborador) return (
+  if (!colaborador || !flujo) return (
     <div className="tk-guest" aria-busy="true">
       <div className="tk-gbar"><img src={logoUrl} alt="tak!" /></div>
       <header className="tk-ghead" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
@@ -612,12 +653,23 @@ export function TipPage({ linkId }: Props) {
 
         {step === 'landing' && (
           <div>
-            {hasVisited && <p className="tk-gnote">{t.alreadyReviewed}</p>}
-            <div className="tk-options">
-              {!hasVisited && option(() => setStep('review'), 'star', t.reviewTip, t.reviewTipDesc, true)}
-              {option(() => setStep('tip'), 'tip', t.tipOnly, t.tipOnlyDesc, hasVisited)}
-              {option(() => setStep('comment'), 'message', t.commentOnly, t.commentOnlyDesc, false)}
-            </div>
+            {conResena && conPropina ? (
+              <>
+                {hasVisited && <p className="tk-gnote">{t.alreadyReviewed}</p>}
+                <div className="tk-options">
+                  {!hasVisited && option(() => setStep('review'), 'star', t.reviewTip, t.reviewTipDesc, true)}
+                  {option(() => setStep('tip'), 'tip', t.tipOnly, t.tipOnlyDesc, hasVisited)}
+                  {option(() => setStep('comment'), 'message', t.commentOnly, t.commentOnlyDesc, false)}
+                </div>
+              </>
+            ) : (
+              <div className="tk-options">
+                {conResena
+                  ? option(() => setStep('review'), 'star', t.reviewOnly, t.reviewOnlyDesc, true)
+                  : option(() => setStep('tip'), 'tip', t.tipOnlyMode, t.tipOnlyDesc, true)}
+                {option(() => setStep('comment'), 'message', t.commentOnly, t.commentOnlyDesc, false)}
+              </div>
+            )}
           </div>
         )}
 
@@ -645,7 +697,12 @@ export function TipPage({ linkId }: Props) {
                 </Btn>
               )}
 
-              {starRating > 0 && (
+              {starRating > 0 && !conPropina && (
+                <Btn icon={loading ? undefined : 'check'} onClick={handleReviewWithoutTip} disabled={loading} loading={loading} block>
+                  {loading ? t.processing : t.sendReview}
+                </Btn>
+              )}
+              {starRating > 0 && conPropina && (
                 <>
                   <Btn icon={loading ? undefined : 'tip'} onClick={handleReviewWithTip} disabled={loading} loading={loading} block>
                     {loading ? t.processing : (t.tipButton as string)}
@@ -662,7 +719,7 @@ export function TipPage({ linkId }: Props) {
         {step === 'tip' && (
           <div>
             {googleOpened && <Alert tone="success">{t.googleThenTip}</Alert>}
-            {!cameFromReview && (
+            {!cameFromReview && conResena && (
               <div className="tk-panel">
                 <p className="tk-glabel">{t.quickRating}</p>
                 {starPicker(true)}

@@ -9,7 +9,8 @@ import { ExpedienteModal, ColaboradorAvatar, type ColaboradorCompleto } from '@/
 import { HotelDashboard } from '@/routes/HotelDashboard'
 import { exportCSV, formatDateFull } from '@/lib/export'
 import { googleReviewUrl, limpiarPlaceId } from '@/lib/googlePlace'
-import { etiquetasNegocio, TIPOS_NEGOCIO, type TipoNegocio, type Modulos, modulosDe, modulosPorDefecto, nombrePlan } from '@/lib/negocio'
+import { etiquetasNegocio, TIPOS_NEGOCIO, type TipoNegocio, type Modulos, modulosDe, modulosPorDefecto, nombrePlan, flujoDe, camposFlujo, OPCIONES_FLUJO } from '@/lib/negocio'
+import { FlujoClientePicker } from '@/components/FlujoCliente'
 import { TIP_BASE_URL, insertarColaborador, linkColaborador } from '@/lib/slug'
 import { subirFotoColaborador } from '@/lib/fotos'
 import { FotoPicker } from '@/components/FotoPicker'
@@ -279,7 +280,12 @@ export function AtlasAdmin() {
                             <span className="tk-cell-person"><Avatar name={h.nombre} size={36} /><span>{h.nombre}</span></span>
                           </Td>
                           <Td><Badge text={et.singularCap} tone={et.tipo === 'hotel' ? 'info' : et.tipo === 'restaurante' ? 'warning' : 'success'} /></Td>
-                          <Td><Badge text={nombrePlan(m)} tone={m.propinas ? 'info' : 'neutral'} /></Td>
+                          <Td>
+                            <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                              <Badge text={nombrePlan(m)} tone={m.propinas ? 'info' : 'neutral'} />
+                              <Badge text={OPCIONES_FLUJO.find(o => o.value === flujoDe(m))?.label ?? ''} tone={m.pedir_propina ? 'success' : 'neutral'} />
+                            </span>
+                          </Td>
                           <Td right muted>{docks.filter(d => d.hotel_id === h.id).length}</Td>
                           <Td right muted>{m.propinas ? cols.length : '—'}</Td>
                           <Td right bold>{h.precio_mensual != null ? formatMXN(h.precio_mensual) : 'Sin precio'}</Td>
@@ -670,16 +676,19 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
           {TIPOS_NEGOCIO.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
         </Select>
       </FormField>
-      <FormField label="Módulos activos" hint="Las reseñas por NFC (docks) siempre van incluidas. Propinas es el módulo de colaboradores con pulsera.">
+      <FormField label="Módulos activos" hint="Docks = placas NFC en mesas o recepción. Equipo = colaboradores con pulsera.">
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
           <input type="checkbox" checked={modulos.docks} onChange={e => setModulos({ ...modulos, docks: e.target.checked })} />
           <span>Docks de reseñas (NFC)</span>
         </label>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <input type="checkbox" checked={modulos.propinas} onChange={e => setModulos({ ...modulos, propinas: e.target.checked })} />
-          <span>Propinas con colaboradores (pulseras)</span>
+          <span>Equipo con pulseras (colaboradores)</span>
         </label>
         <p className="tk-muted" style={{ marginTop: 6 }}>Plan: {nombrePlan(modulos)}</p>
+      </FormField>
+      <FormField label="Qué ve el cliente al agradecer" hint="Aplica a las pulseras y a los docks donde se elige a alguien del equipo. El gerente también lo puede cambiar en Configuración.">
+        <FlujoClientePicker value={flujoDe(modulos)} onChange={f => setModulos({ ...modulos, ...camposFlujo(f) })} />
       </FormField>
       <FormField label="Precio mensual (MXN)" hint="Lo que se le cobra al negocio cada mes. Opcional.">
         <Input value={precio} onChange={setPrecio} placeholder="0.00" inputMode="decimal" />

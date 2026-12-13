@@ -120,6 +120,8 @@ export function ResenaPage({ linkId }: Props) {
   // Se puede elegir a varias personas; con una sola se va a su flujo de siempre (/tip)
   const [seleccion, setSeleccion] = useState<string[]>([])
   const [grupo, setGrupo] = useState<Miembro[] | null>(null)
+  // Qué pide el negocio al agradecer a alguien: reseñas, propinas o ambas
+  const [flujo, setFlujo] = useState({ pedir_resena: true, pedir_propina: true })
 
   useEffect(() => {
     const onPop = () => { setGrupo(null); setSheetOpen(true) }
@@ -142,6 +144,11 @@ export function ResenaPage({ linkId }: Props) {
     if (errorCarga || !data) { setNotFound(true); document.title = 'tak'; return }
     const p = data as Punto
     const lista = p.modo === 'agradecer' || p.modo === 'ambos' ? ((miembros as Miembro[] | null) ?? []) : []
+    if (lista.length) {
+      const { data: f, error: errorFlujo } = await supabase.rpc('get_flujo_publico', { p_hotel_id: p.hotel_id }).maybeSingle()
+      if (errorFlujo) console.error('Error cargando flujo del negocio:', errorFlujo)
+      if (f) setFlujo(f as typeof flujo)
+    }
     setEquipo(lista)
     setPunto(p)
     document.title = lista.length ? `Agradece · ${p.negocio_nombre} · tak` : `Reseña · ${p.negocio_nombre} · tak`
@@ -339,7 +346,7 @@ export function ResenaPage({ linkId }: Props) {
       )}
       {seleccion.length > 0 && (
         <div className="tk-sheet__go">
-          <Btn icon="tip" onClick={continuar} block>
+          <Btn icon={flujo.pedir_propina ? 'tip' : 'star'} onClick={continuar} block>
             {seleccion.length === 1
               ? t.goOne(equipo.find(m => m.link_unico === seleccion[0])?.nombre.split(' ')[0].toLowerCase().replace(/^\p{L}/u, c => c.toUpperCase()) ?? '')
               : t.goMany(seleccion.length)}
@@ -363,6 +370,8 @@ export function ResenaPage({ linkId }: Props) {
         miembros={grupo}
         platillos={platillos}
         conLugar={!soloAgradecer}
+        conResena={flujo.pedir_resena}
+        conPropina={flujo.pedir_propina}
         onBack={() => history.back()}
         onRatePlace={() => { setGrupo(null); setSeleccion([]); setSheetOpen(false); window.scrollTo(0, 0) }}
       />
