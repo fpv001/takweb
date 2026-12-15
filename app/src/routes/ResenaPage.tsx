@@ -116,6 +116,7 @@ export function ResenaPage({ linkId }: Props) {
   const [elegidos, setElegidos] = useState<PlatilloElegido[]>([])
   const [platillosGuardados, setPlatillosGuardados] = useState(0)
   const [equipo, setEquipo] = useState<Miembro[]>([])
+  const [conPropina, setConPropina] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   // Se puede elegir a varias personas; con una sola se va a su flujo de siempre (/tip)
@@ -142,6 +143,7 @@ export function ResenaPage({ linkId }: Props) {
     if (errorCarga) console.error('Error cargando punto de reseñas:', errorCarga)
     if (errorCarga || !data) { setNotFound(true); document.title = 'tak'; return }
     const mods = await fetchModulosPublicos((data as Punto).hotel_id)
+    setConPropina(mods.colaboradores && mods.propinas)
     // Funciones que tak! apagó para este negocio: sin Google el dock solo guarda la reseña; sin pulseras no hay equipo
     const p = { ...(data as Punto), google_place_id: mods.resenas_google ? (data as Punto).google_place_id : null }
     const lista = mods.colaboradores && (p.modo === 'agradecer' || p.modo === 'ambos') ? ((miembros as Miembro[] | null) ?? []) : []
@@ -342,7 +344,7 @@ export function ResenaPage({ linkId }: Props) {
       )}
       {seleccion.length > 0 && (
         <div className="tk-sheet__go">
-          <Btn icon="tip" onClick={continuar} block>
+          <Btn icon={conPropina ? 'tip' : 'star'} onClick={continuar} block>
             {seleccion.length === 1
               ? t.goOne(equipo.find(m => m.link_unico === seleccion[0])?.nombre.split(' ')[0].toLowerCase().replace(/^\p{L}/u, c => c.toUpperCase()) ?? '')
               : t.goMany(seleccion.length)}
@@ -366,6 +368,7 @@ export function ResenaPage({ linkId }: Props) {
         miembros={grupo}
         platillos={platillos}
         conLugar={!soloAgradecer}
+        conPropina={conPropina}
         onBack={() => history.back()}
         onRatePlace={() => { setGrupo(null); setSeleccion([]); setSheetOpen(false); window.scrollTo(0, 0) }}
       />

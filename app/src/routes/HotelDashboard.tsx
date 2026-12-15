@@ -261,9 +261,11 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
   // Pestañas según las funciones que tak! tiene activas para este negocio
   const SOLO_COLABORADORES: Tab[] = ['equipo', 'leaderboard']
   const SOLO_PROPINAS: Tab[] = ['propinas', 'equipos']
+  // Sin propinas no hay dinero que mostrar: el resumen y el equipo se cuentan en reseñas
+  const conPropinas = mods.colaboradores && mods.propinas
   const esAtlas = perfil?.rol === 'atlas_admin'
   const navItems = NAV.filter(n => (mods.colaboradores || !SOLO_COLABORADORES.includes(n.id as Tab))
-    && ((mods.colaboradores && mods.propinas) || !SOLO_PROPINAS.includes(n.id as Tab))
+    && (conPropinas || !SOLO_PROPINAS.includes(n.id as Tab))
     && (n.id !== 'platillos' || et.tipo === 'restaurante')
     && (n.id !== 'docks' || mods.docks)
     // Accesos: el gerente administra los de sus colaboradores (requiere el módulo); tak! siempre (crea gerentes)
@@ -289,6 +291,17 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
     return { label, total }
   })
   const maxBar = Math.max(...last7.map(d => d.total), 1)
+  // Vista de "Solo reseñas": mismos bloques del resumen, contados en reseñas en vez de dinero
+  const resenasMes = resenasConEstrellas.filter(r => new Date(r.created_at) >= inicioMes)
+  const resenas7 = last7.map((d, i) => {
+    const f = new Date(); f.setDate(f.getDate() - (6 - i))
+    const key = f.toISOString().split('T')[0]
+    return { label: d.label, total: resenasConEstrellas.filter(r => r.created_at.startsWith(key)).length }
+  })
+  const colsPorCalif = colaboradores.map(c => {
+    const rs = resenasConEstrellas.filter(r => r.colaborador_id === c.id)
+    return { ...c, count: rs.length, prom: rs.length ? rs.reduce((s, r) => s + (r.estrellas ?? 0), 0) / rs.length : 0 }
+  }).filter(c => c.count > 0).sort((a, b) => b.prom - a.prom || b.count - a.count)
 
   if (!hotel && !loading) return (
     <div className="tk-fullscreen">
@@ -307,7 +320,68 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
           {/* ══ RESUMEN ══ */}
           {tab === 'resumen' && (
             <>
-              <PageHeader title={bienvenidaNegocio(hotel?.tipo)} subtitle={hotel?.nombre ?? ''} action={<LiveIndicator label="Propinas en vivo" />} />
+              <PageHeader title={bienvenidaNegocio(hotel?.tipo)} subtitle={hotel?.nombre ?? ''} action={<LiveIndicator label={conPropinas ? 'Propinas en vivo' : 'Reseñas en vivo'} />} />
+              {!conPropinas ? (
+                <>
+                  <KpiRow>
+                    <KpiCard featured label="Calificación" value={calificacion > 0 ? calificacion.toFixed(1) : '—'} sub={`${resenasConEstrellas.length} reseñas`} icon="star" />
+                    <KpiCard label="Este mes" value={String(resenasMes.length)} sub="reseñas" icon="star"><KpiSpark values={resenas7.map(d => d.total)} /></KpiCard>
+                    <KpiCard label="Con comentario" value={String(resenas.filter(r => r.comentario?.trim()).length)} sub="mensajes de clientes" icon="message" />
+                    <KpiCard label="Equipo activo" value={String(colaboradores.filter(c => c.activo).length)} sub="colaboradores" icon="users" />
+                  </KpiRow>
+                  <div className="tk-grid-main">
+                    <Card title="Reseñas de los últimos 7 días" meta="Reseñas recibidas por día">
+                      <TrendBars data={resenas7} label="Reseñas de los últimos 7 días" format={n => String(n)} />
+                    </Card>
+                    <Card title="Mejor calificados" meta="Por calificación promedio">
+                      {colsPorCalif.length === 0 ? (
+                        <EmptyState inline icon="users" title="Sin reseñas aún" />
+                      ) : (
+                        <div className="tk-list">
+                          {colsPorCalif.slice(0, 5).map((c, i) => (
+                            <div key={c.id} className="tk-list__item">
+                              <span className="tk-list__rank">{i + 1}</span>
+                              <ColaboradorAvatar col={c} size={36} />
+                              <div className="tk-list__main">
+                                <p className="tk-list__name">{c.nombre}</p>
+                                <p className="tk-list__meta">{c.count} reseña{c.count === 1 ? '' : 's'}</p>
+                              </div>
+                              <div className="tk-list__end">
+                                <span className="tk-list__amount">{c.prom.toFixed(1)} ★</span>
+                                <Btn small variant="text" onClick={() => setColDetalle(c.id)} ariaLabel={`Ver estadísticas de ${c.nombre}`}>Ver</Btn>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  </div>
+                  <div style={{ marginTop: 32 }}>
+                    <SectionHeader title="Actividad reciente" subtitle="Las 10 reseñas más recientes" action={<Btn small variant="secondary" onClick={() => setTab('resenas')}>Ver todas</Btn>} />
+                    {resenas.length === 0 ? (
+                      <EmptyState icon="star" title="Aún no hay reseñas" text="Cuando un cliente toque una pulsera o un dock tak! y deje su reseña, aparecerá aquí al instante." />
+                    ) : (
+                      <Table headers={['Colaborador', 'Calificación', 'Comentario', 'Hace']}>
+                        {resenas.slice(0, 10).map(r => {
+                          const col = colaboradores.find(c => c.id === r.colaborador_id)
+                          const dock = docks.find(d => d.id === r.punto_id)
+                          return (
+                            <Tr key={r.id}>
+                              <Td bold>
+                                <span className="tk-cell-person">{col ? <ColaboradorAvatar col={col} size={32} /> : <Avatar name={dock?.nombre ?? '?'} size={32} />}<span>{col?.nombre ?? dock?.nombre ?? hotel?.nombre ?? '—'}</span></span>
+                              </Td>
+                              <Td>{r.estrellas ? <Stars value={r.estrellas} /> : <span className="tk-muted">Mensaje</span>}</Td>
+                              <Td wrap muted>{r.comentario?.trim() || '—'}</Td>
+                              <Td muted nowrap>{timeAgo(r.created_at)}</Td>
+                            </Tr>
+                          )
+                        })}
+                      </Table>
+                    )}
+                  </div>
+                </>
+              ) : (
+              <>
               <KpiRow>
                 <KpiCard featured label="Calificación" value={calificacion > 0 ? calificacion.toFixed(1) : '—'} sub={`${resenasConEstrellas.length} reseñas`} icon="star" />
                 <KpiCard label="Este mes" value={formatMXN(totalMes)} sub={`${propinasMes.length} propinas`} icon="tip"><KpiSpark values={last7.map(d => d.total)} /></KpiCard>
@@ -366,6 +440,8 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
                   </Table>
                 )}
               </div>
+              </>
+              )}
             </>
           )}
 
@@ -385,7 +461,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
               {colaboradores.length === 0 ? (
                 <EmptyState icon="users" title={`Aún no hay colaboradores en este ${et.singular}`} text="Agrega a tu equipo para generar el enlace NFC de cada pulsera." action={<Btn icon="plus" onClick={() => setColModal('new')}>Nuevo colaborador</Btn>} />
               ) : (
-                <Table headers={['Colaborador', 'Puesto', 'Enlace NFC', 'Propinas', 'Total', 'Estado', '']} numCols={[3, 4]}>
+                <Table headers={['Colaborador', 'Puesto', 'Enlace NFC', conPropinas ? 'Propinas' : 'Reseñas', conPropinas ? 'Total' : 'Promedio', 'Estado', '']} numCols={[3, 4]}>
                   {topCols.map(c => (
                     <Tr key={c.id}>
                       <Td bold>
@@ -395,8 +471,20 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
                       <Td>
                         <CopyLink linkUnico={c.link_unico} />
                       </Td>
-                      <Td right muted>{c.count}</Td>
-                      <Td right bold>{formatMXN(c.total)}</Td>
+                      {conPropinas ? (
+                        <>
+                          <Td right muted>{c.count}</Td>
+                          <Td right bold>{formatMXN(c.total)}</Td>
+                        </>
+                      ) : (() => {
+                        const cal = colsPorCalif.find(x => x.id === c.id)
+                        return (
+                          <>
+                            <Td right muted>{cal?.count ?? 0}</Td>
+                            <Td right bold>{cal ? `${cal.prom.toFixed(1)} ★` : '—'}</Td>
+                          </>
+                        )
+                      })()}
                       <Td><ActiveBadge activo={c.activo} /></Td>
                       <Td>
                         <div className="tk-row-actions">
