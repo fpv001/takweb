@@ -31,14 +31,15 @@ export function fotoPlatilloUrl(path: string | null) {
   return path ? supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl : null
 }
 
-export async function fetchPlatillosPublicos(link: string): Promise<PlatilloPublico[]> {
-  const { data, error } = await supabase.rpc('get_platillos_publicos', { p_link: link })
+// porColaborador: la liga es de una pulsera (/tip sin dock), no de un dock
+export async function fetchPlatillosPublicos(link: string, porColaborador = false): Promise<PlatilloPublico[]> {
+  const { data, error } = await supabase.rpc(porColaborador ? 'get_platillos_colaborador' : 'get_platillos_publicos', { p_link: link })
   if (error) { console.error('Error cargando platillos:', error); return [] }
   return (data as PlatilloPublico[]) ?? []
 }
 
-export async function enviarCalificacionesPlatillos(link: string, resenaId: string, items: CalificacionNueva[]) {
-  const { error } = await supabase.rpc('calificar_platillos', {
+export async function enviarCalificacionesPlatillos(link: string, resenaId: string, items: CalificacionNueva[], porColaborador = false) {
+  const { error } = await supabase.rpc(porColaborador ? 'calificar_platillos_colaborador' : 'calificar_platillos', {
     p_link: link,
     p_resena_id: resenaId,
     p_items: items.map(i => ({ platillo_id: i.platillo_id, estrellas: i.estrellas, comentario: i.comentario.trim() || null })),

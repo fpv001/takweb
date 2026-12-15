@@ -10,7 +10,7 @@ import { fetchResenas, type Resena } from '@/lib/resenas'
 import { subirFotoColaborador } from '@/lib/fotos'
 import { FotoPicker } from '@/components/FotoPicker'
 import { googleReviewUrl, limpiarPlaceId } from '@/lib/googlePlace'
-import { etiquetasNegocio, bienvenidaNegocio, modulosDe } from '@/lib/negocio'
+import { etiquetasNegocio, bienvenidaNegocio, modulosDe, type Modulos } from '@/lib/negocio'
 import { TIP_BASE_URL, RESENA_BASE_URL, insertarColaborador, insertarConLink, linkColaborador } from '@/lib/slug'
 import { EquiposPanel } from '@/components/EquiposPanel'
 import { PlatillosPanel } from '@/components/PlatillosPanel'
@@ -26,7 +26,7 @@ import {
 import { Icon } from '@/components/Icon'
 import { TrendBars, RatingBreakdown, KpiSpark, TopRings } from '@/components/Stats'
 
-type Hotel = { id: string; nombre: string; tipo: string | null; stripe_api_key: string | null; google_place_id: string | null; modulos: Partial<{ docks: boolean; propinas: boolean }> | null }
+type Hotel = { id: string; nombre: string; tipo: string | null; stripe_api_key: string | null; google_place_id: string | null; modulos: Partial<Modulos> | null }
 type Colaborador = { id: string; nombre: string; puesto: string | null; activo: boolean; link_unico: string; created_at: string; foto_url: string | null; telefono: string | null; fecha_ingreso: string | null; notas: string | null; hotel_id: string }
 type Propina = { id: string; monto_total: number; estado: string; colaborador_id: string; created_at: string }
 type ModoDock = 'resena' | 'agradecer' | 'ambos'
@@ -258,12 +258,16 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
   const previewPlaceId = limpiarPlaceId(googlePlaceId)
   const et = etiquetasNegocio(hotel?.tipo)
   const mods = modulosDe(hotel)
-  // Pestañas de propinas solo si el negocio tiene el módulo activo
-  const SOLO_PROPINAS: Tab[] = ['propinas', 'equipo', 'equipos', 'leaderboard']
+  // Pestañas según las funciones que tak! tiene activas para este negocio
+  const SOLO_COLABORADORES: Tab[] = ['equipo', 'leaderboard']
+  const SOLO_PROPINAS: Tab[] = ['propinas', 'equipos']
   const esAtlas = perfil?.rol === 'atlas_admin'
-  const navItems = NAV.filter(n => (mods.propinas || !SOLO_PROPINAS.includes(n.id as Tab)) && (n.id !== 'platillos' || et.tipo === 'restaurante')
+  const navItems = NAV.filter(n => (mods.colaboradores || !SOLO_COLABORADORES.includes(n.id as Tab))
+    && ((mods.colaboradores && mods.propinas) || !SOLO_PROPINAS.includes(n.id as Tab))
+    && (n.id !== 'platillos' || et.tipo === 'restaurante')
+    && (n.id !== 'docks' || mods.docks)
     // Accesos: el gerente administra los de sus colaboradores (requiere el módulo); tak! siempre (crea gerentes)
-    && (n.id !== 'accesos' || esAtlas || mods.propinas))
+    && (n.id !== 'accesos' || esAtlas || mods.colaboradores))
 
   const totalPropinas = propinas.reduce((s, p) => s + p.monto_total, 0)
   const inicioMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -295,7 +299,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
   const mainContent = (
     <PageContent>
       {dockModal !== null && <DockModal punto={dockModal === 'new' ? null : dockModal} hotelId={hotelId} sucursales={sucursales} sucursalInicial={filtroSucursal !== 'all' ? filtroSucursal : null} nombreNegocio={hotel?.nombre ?? ''}
-        colaboradores={colaboradores} asignados={dockModal === 'new' ? [] : dockCols.filter(x => x.punto_id === dockModal.id)} equipoDisponible={mods.propinas}
+        colaboradores={colaboradores} asignados={dockModal === 'new' ? [] : dockCols.filter(x => x.punto_id === dockModal.id)} equipoDisponible={mods.colaboradores}
         onIrEquipo={() => { setDockModal(null); setTab('equipo') }}
         onClose={() => setDockModal(null)} onSaved={loadAll} />}
       {loading ? <Spinner /> : (
@@ -611,7 +615,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
                     const activos = colaboradores.filter(c => c.activo)
                     const sinFoto = activos.filter(c => !c.foto_url).length
                     const conEquipo = docks.filter(d => d.modo && d.modo !== 'resena').length
-                    const equipoListo = !mods.propinas || (activos.length > 0 && sinFoto === 0)
+                    const equipoListo = !mods.colaboradores || (activos.length > 0 && sinFoto === 0)
                     if (docks.length > 0 && equipoListo) return null
                     return (
                       <div className="tk-setup" aria-label="Pasos para configurar tus docks">
@@ -622,7 +626,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
                             <p className="tk-setup__text">{sucursales.length} {sucursales.length === 1 ? 'sucursal' : 'sucursales'}</p>
                           </div>
                         </div>
-                        {mods.propinas && (
+                        {mods.colaboradores && (
                           <div className="tk-setup__step" data-done={equipoListo || undefined}>
                             <span className="tk-setup__n">{equipoListo ? <Icon name="check" /> : '2'}</span>
                             <div>
@@ -637,7 +641,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
                           </div>
                         )}
                         <div className="tk-setup__step" data-done={docks.length > 0 || undefined}>
-                          <span className="tk-setup__n">{docks.length > 0 ? <Icon name="check" /> : mods.propinas ? '3' : '2'}</span>
+                          <span className="tk-setup__n">{docks.length > 0 ? <Icon name="check" /> : mods.colaboradores ? '3' : '2'}</span>
                           <div>
                             <p className="tk-setup__title">Docks</p>
                             <p className="tk-setup__text">{docks.length === 0 ? 'Crea un dock, elige qué muestra y programa la placa con su enlace.' : `${docks.length} ${docks.length === 1 ? 'dock' : 'docks'}, ${conEquipo} con agradecimiento.`}</p>

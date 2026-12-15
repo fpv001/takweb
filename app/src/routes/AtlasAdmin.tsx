@@ -9,14 +9,14 @@ import { ExpedienteModal, ColaboradorAvatar, type ColaboradorCompleto } from '@/
 import { HotelDashboard } from '@/routes/HotelDashboard'
 import { exportCSV, formatDateFull } from '@/lib/export'
 import { googleReviewUrl, limpiarPlaceId } from '@/lib/googlePlace'
-import { etiquetasNegocio, TIPOS_NEGOCIO, type TipoNegocio, type Modulos, modulosDe, modulosPorDefecto, nombrePlan } from '@/lib/negocio'
+import { etiquetasNegocio, TIPOS_NEGOCIO, type TipoNegocio, type Modulos, modulosDe, modulosPorDefecto, nombrePlan, MODULOS_INFO, migracionModulosPendiente } from '@/lib/negocio'
 import { TIP_BASE_URL, insertarColaborador, linkColaborador } from '@/lib/slug'
 import { subirFotoColaborador } from '@/lib/fotos'
 import { FotoPicker } from '@/components/FotoPicker'
 import {
   AppLayout, PageContent, PageHeader, SectionHeader, Card, KpiRow, KpiCard,
   Table, Tr, Td, Badge, StatusBadge, ActiveBadge, Btn, IconBtn, Modal, ModalActions, FormField, Input, Select, Spinner,
-  Avatar, Alert, EmptyState, Tabs, type Tone,
+  Avatar, Alert, EmptyState, Tabs, Switch, type Tone,
 } from '@/components/UI'
 import { Icon } from '@/components/Icon'
 import { TrendBars, KpiSpark } from '@/components/Stats'
@@ -279,9 +279,9 @@ export function AtlasAdmin() {
                             <span className="tk-cell-person"><Avatar name={h.nombre} size={36} /><span>{h.nombre}</span></span>
                           </Td>
                           <Td><Badge text={et.singularCap} tone={et.tipo === 'hotel' ? 'info' : et.tipo === 'restaurante' ? 'warning' : 'success'} /></Td>
-                          <Td><Badge text={nombrePlan(m)} tone={m.propinas ? 'info' : 'neutral'} /></Td>
+                          <Td><Badge text={nombrePlan(m)} tone={m.colaboradores ? 'info' : 'neutral'} /></Td>
                           <Td right muted>{docks.filter(d => d.hotel_id === h.id).length}</Td>
-                          <Td right muted>{m.propinas ? cols.length : '—'}</Td>
+                          <Td right muted>{m.colaboradores ? cols.length : '—'}</Td>
                           <Td right bold>{h.precio_mensual != null ? formatMXN(h.precio_mensual) : 'Sin precio'}</Td>
                           <Td muted nowrap>{formatDate(h.created_at)}</Td>
                           <Td>
@@ -627,6 +627,9 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
   const [precio, setPrecio] = useState(hotel?.precio_mensual != null ? String(hotel.precio_mensual) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [migracionPendiente, setMigracionPendiente] = useState(false)
+
+  useEffect(() => { migracionModulosPendiente().then(setMigracionPendiente) }, [])
 
   const preview = limpiarPlaceId(placeId)
 
@@ -638,10 +641,11 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
 
   async function handleSave() {
     if (!nombre.trim()) { setError('El nombre es requerido'); return }
-    if (!modulos.docks && !modulos.propinas) { setError('Activa al menos un módulo'); return }
+    if (!modulos.docks && !modulos.colaboradores) { setError('Activa docks o colaboradores con pulsera'); return }
     if (precio.trim() && (isNaN(Number(precio)) || Number(precio) < 0)) { setError('El precio debe ser un número válido'); return }
     if (hotel && preview.error) { setError(preview.error); return }
-    const extra = { modulos, precio_mensual: precio.trim() ? Number(precio) : null }
+    const guardados: Modulos = { ...modulos, propinas: modulos.propinas && modulos.colaboradores, platillos_pulsera: modulos.platillos_pulsera && modulos.colaboradores }
+    const extra = { modulos: guardados, precio_mensual: precio.trim() ? Number(precio) : null }
     setSaving(true)
     setError('')
     try {
@@ -670,17 +674,27 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
           {TIPOS_NEGOCIO.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
         </Select>
       </FormField>
-      <FormField label="Módulos activos" hint="Las reseñas por NFC (docks) siempre van incluidas. Propinas es el módulo de colaboradores con pulsera.">
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
-          <input type="checkbox" checked={modulos.docks} onChange={e => setModulos({ ...modulos, docks: e.target.checked })} />
-          <span>Docks de reseñas (NFC)</span>
-        </label>
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <input type="checkbox" checked={modulos.propinas} onChange={e => setModulos({ ...modulos, propinas: e.target.checked })} />
-          <span>Propinas con colaboradores (pulseras)</span>
-        </label>
-        <p className="tk-muted" style={{ marginTop: 6 }}>Plan: {nombrePlan(modulos)}</p>
-      </FormField>
+      {/* div y no FormField: dentro de un <label> cualquier clic activaría el primer switch */}
+      <div className="tk-field">
+        <span className="tk-field__label">Funciones activas</span>
+        {migracionPendiente && (
+          <Alert tone="warning">Falta correr la migración de funciones en la base de datos. Lo que guardes aquí se queda registrado, pero las ligas no lo toman en cuenta: se ven sin propinas y sin platillos en la pulsera.</Alert>
+        )}
+        <div className="tk-switches">
+          {MODULOS_INFO.filter(i => !i.soloRestaurante || tipo === 'restaurante').map(i => {
+            const dependeDePulsera = i.key === 'propinas' || i.key === 'platillos_pulsera'
+            return (
+              <Switch key={i.key} label={i.label} desc={i.desc}
+                checked={modulos[i.key] && (!dependeDePulsera || modulos.colaboradores)}
+                disabled={dependeDePulsera && !modulos.colaboradores}
+                onChange={v => setModulos({ ...modulos, [i.key]: v })} />
+            )
+          })}
+        </div>
+        <span className="tk-field__hint">
+          Plan: {nombrePlan(modulos)}.{modulos.propinas && modulos.colaboradores ? ' El cobro real de propinas requiere Conekta; mientras tanto solo funciona en negocios demo.' : ''}
+        </span>
+      </div>
       <FormField label="Precio mensual (MXN)" hint="Lo que se le cobra al negocio cada mes. Opcional.">
         <Input value={precio} onChange={setPrecio} placeholder="0.00" inputMode="decimal" />
       </FormField>

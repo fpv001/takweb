@@ -7,6 +7,7 @@ import { Icon, type IconName } from '@/components/Icon'
 import logoUrl from '@/assets/tak-logo.webp'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { PlatillosCalificar, faltanEstrellasPlatillos, mensajeFaltanEstrellas, type PlatilloElegido } from '@/components/PlatillosCalificar'
+import { fetchModulosPublicos, MODULOS_PUBLICOS_SEGUROS, type ModulosPublicos } from '@/lib/negocio'
 
 const SUGGESTED_AMOUNTS = [50, 100, 200]
 type Step = 'landing' | 'review' | 'tip' | 'comment' | 'success'
@@ -43,6 +44,7 @@ const translations = {
     helpImprove: 'Tu comentario nos ayuda a mejorar',
     tipButton: 'Continuar a la propina',
     skipTipButton: 'Enviar sin propina',
+    sendReview: 'Enviar reseña',
     googleCopied: 'Comentario copiado: pégalo en Google',
     googleThenTip: 'Tu comentario está copiado: pégalo en Google y publícalo. Al terminar, regresa aquí para dejar tu propina.',
     back: 'Volver',
@@ -96,6 +98,7 @@ const translations = {
     helpImprove: 'Your feedback helps us improve',
     tipButton: 'Continue to tip',
     skipTipButton: 'Send without a tip',
+    sendReview: 'Send review',
     googleCopied: 'Comment copied: paste it in Google',
     googleThenTip: 'Your comment is copied: paste it on Google and post it. When you are done, come back here to leave your tip.',
     back: 'Back',
@@ -176,7 +179,10 @@ export function TipPage({ linkId }: Props) {
   const [colaborador, setColaborador] = useState<Colaborador | null>(null)
   const [hotel, setHotel] = useState<Hotel | null>(null)
   const [notFound, setNotFound] = useState(false)
-  const [step, setStep] = useState<Step>('landing')
+  const [step, setStep] = useState<Step>('review')
+  // Lo que tak! tiene activo para este negocio; sin propinas, la liga solo pide reseña
+  const [mods, setMods] = useState<ModulosPublicos>(MODULOS_PUBLICOS_SEGUROS)
+  const PROPINAS = mods.propinas
   const [hasVisited, setHasVisited] = useState(false)
 
   const [selectedAmount, setSelectedAmount] = useState(0)
@@ -220,7 +226,6 @@ export function TipPage({ linkId }: Props) {
       setPendingReviewId(flow.reviewId)
       setGoogleOpened(true)
       setCameFromReview(true)
-      setStep('tip')
     }
   }, [linkId])
 
@@ -242,6 +247,12 @@ export function TipPage({ linkId }: Props) {
     if (hotelError) console.error('Error cargando hotel:', hotelError)
     if (hotelData) setHotel(hotelData as Hotel)
 
+    const m = await fetchModulosPublicos((data as Colaborador).hotel_id)
+    if (!m.colaboradores) { setNotFound(true); return }
+    setMods(m)
+    // De vuelta de Google se retoma en la propina; si no, se empieza en el menú de opciones
+    if (m.propinas) setStep(leerFlow(linkId) ? 'tip' : 'landing')
+
     if (dockLink) {
       const { data: dock } = await supabase.rpc('get_punto_publico', { p_link: dockLink }).maybeSingle()
       // Solo si el dock es del mismo negocio que el colaborador
@@ -250,8 +261,11 @@ export function TipPage({ linkId }: Props) {
         setPuntoId(d.punto_id)
         setDockConLugar(d.modo !== 'agradecer')
         setPlatillos(await fetchPlatillosPublicos(dockLink))
+        return
       }
     }
+    // Pulsera (sin dock válido): menú de todo el negocio, solo si tak! lo activó
+    if (m.platillos_pulsera) setPlatillos(await fetchPlatillosPublicos(linkId, true))
   }
 
   // Campo extra para cada reseña: el dock de origen, si lo hay
@@ -259,7 +273,8 @@ export function TipPage({ linkId }: Props) {
 
   const displayAmount = customAmount ? parseFloat(customAmount) : selectedAmount
   const googleDone = googleOpened || !!(hotel && localStorage.getItem(`tak_google_${hotel.id}`))
-  const needsGoogle = starRating >= 4 && !!hotel?.google_place_id && !googleDone
+  const googleActivo = mods.resenas_google && !!hotel?.google_place_id
+  const needsGoogle = starRating >= 4 && googleActivo && !googleDone
 
   async function createTip(reviewIdToUpdate?: string | null) {
     if (!displayAmount || !colaborador) return
@@ -303,9 +318,10 @@ export function TipPage({ linkId }: Props) {
 
   // Las calificaciones de platillos se ligan a la reseña de esta persona en el dock; una sola vez
   async function guardarPlatillos(resenaId: string | null) {
-    if (!resenaId || !dockLink || !puntoId || !elegidos.length || platillosEnviadosRef.current) return
+    if (!resenaId || !elegidos.length || platillosEnviadosRef.current) return
     platillosEnviadosRef.current = true
-    const error = await enviarCalificacionesPlatillos(dockLink, resenaId, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })))
+    const viaDock = !!(dockLink && puntoId)
+    const error = await enviarCalificacionesPlatillos(viaDock ? dockLink! : linkId, resenaId, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })), !viaDock)
     if (error) { console.error('Error guardando calificaciones de platillos:', error); platillosEnviadosRef.current = false }
     else setPlatillosGuardados(elegidos.length)
   }
@@ -318,7 +334,7 @@ export function TipPage({ linkId }: Props) {
 
   // Abre Google en el mismo gesto del usuario y guarda la reseña sin bloquear
   function handleOpenGoogleReviews() {
-    if (!hotel?.google_place_id || !colaborador || starRating < 4 || googleDone) return
+    if (!googleActivo || !hotel?.google_place_id || !colaborador || starRating < 4 || googleDone) return
     if (platillosIncompletos()) return
     const texto = reviewText.trim()
     if (texto) copyToClipboard(texto)
@@ -326,7 +342,7 @@ export function TipPage({ linkId }: Props) {
     setCopiedNotice(!!texto)
     setGoogleOpened(true)
     setCameFromReview(true)
-    setStep('tip')
+    if (PROPINAS) setStep('tip')
     const estrellas = starRating
     guardarFlow(linkId, { reviewId: null, estrellas, texto })
     localStorage.setItem(`tak_google_${hotel.id}`, Date.now().toString())
@@ -573,7 +589,7 @@ export function TipPage({ linkId }: Props) {
     </div>
   )
 
-  const backBtn = step !== 'landing' ? (
+  const backBtn = step !== 'landing' && (PROPINAS || step !== 'review') ? (
     <Btn variant="text" icon="back" onClick={goBack}>{t.back}</Btn>
   ) : dockLink ? (
     <Btn variant="text" icon="back" onClick={() => { window.location.href = `/r/${encodeURIComponent(dockLink)}` }}>{t.otherPerson}</Btn>
@@ -625,7 +641,7 @@ export function TipPage({ linkId }: Props) {
           <div>
             <h2 className="tk-gtitle">{t.reviewTitle}</h2>
             {starPicker()}
-            {starRating >= 4 && <Alert tone="success">{t.googlePublish}</Alert>}
+            {starRating >= 4 && googleActivo && <Alert tone="success">{t.googlePublish}</Alert>}
             {starRating > 0 && starRating <= 3 && <Alert tone="neutral">{t.helpImprove}</Alert>}
             <label className="tk-field">
               <span className="tk-sr">{t.labelReview}</span>
@@ -645,7 +661,12 @@ export function TipPage({ linkId }: Props) {
                 </Btn>
               )}
 
-              {starRating > 0 && (
+              {starRating > 0 && !PROPINAS && (
+                <Btn icon={loading ? undefined : 'check'} onClick={handleReviewWithoutTip} disabled={loading} loading={loading} block>
+                  {loading ? t.processing : t.sendReview}
+                </Btn>
+              )}
+              {starRating > 0 && PROPINAS && (
                 <>
                   <Btn icon={loading ? undefined : 'tip'} onClick={handleReviewWithTip} disabled={loading} loading={loading} block>
                     {loading ? t.processing : (t.tipButton as string)}

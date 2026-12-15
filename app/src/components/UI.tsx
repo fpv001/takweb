@@ -559,6 +559,20 @@ export function Select({ value, onChange, children }: { value: string; onChange:
   )
 }
 
+export function Switch({ checked, onChange, label, desc, disabled }: {
+  checked: boolean; onChange: (v: boolean) => void; label: string; desc?: string; disabled?: boolean
+}) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} className="tk-switch" onClick={() => onChange(!checked)}>
+      <span className="tk-switch__text">
+        <span className="tk-switch__label">{label}</span>
+        {desc && <span className="tk-switch__desc">{desc}</span>}
+      </span>
+      <span className="tk-switch__track" aria-hidden="true"><span className="tk-switch__thumb" /></span>
+    </button>
+  )
+}
+
 export function Alert({ children, tone = 'danger' }: { children: ReactNode; tone?: 'danger' | 'warning' | 'info' | 'success' | 'neutral' }) {
   const icon: IconName = tone === 'danger' ? 'error' : tone === 'warning' ? 'warning' : tone === 'success' ? 'success' : 'info'
   return (

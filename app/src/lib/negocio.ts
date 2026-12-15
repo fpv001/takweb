@@ -1,3 +1,5 @@
+import { supabase } from '@/integrations/supabase/client'
+
 // Etiquetas visibles según el tipo de negocio. Solo cambia lo que ve el usuario:
 // las tablas, columnas, rutas y roles internos siguen llamándose hotel/hotel_admin.
 
@@ -21,24 +23,48 @@ export function bienvenidaNegocio(tipo?: string | null) {
   return `Bienvenido a tu ${etiquetasNegocio(tipo).singular}`
 }
 
-// Módulos que se activan por defecto al dar de alta un negocio de cada tipo.
-// Propinas = colaboradores con pulsera/NFC. Docks = reseñas por NFC (siempre disponibles).
-export type Modulos = { docks: boolean; propinas: boolean }
+// Funciones que el equipo de tak! prende o apaga por negocio (solo atlas_admin las cambia).
+// colaboradores = pulseras con liga por persona; propinas = cobro dentro de esa liga.
+export type Modulos = {
+  docks: boolean
+  colaboradores: boolean
+  propinas: boolean
+  resenas_google: boolean
+  platillos_pulsera: boolean
+}
+
+export const MODULOS_INFO: { key: keyof Modulos; label: string; desc: string; soloRestaurante?: boolean }[] = [
+  { key: 'docks', label: 'Docks de reseñas', desc: 'Puntos NFC fijos en mesas, recepción o caja.' },
+  { key: 'colaboradores', label: 'Colaboradores con pulsera', desc: 'Cada persona tiene su liga y sus reseñas.' },
+  { key: 'propinas', label: 'Propinas', desc: 'El cliente puede dejar propina desde la liga del colaborador.' },
+  { key: 'resenas_google', label: 'Reseñas de Google', desc: 'Invita a publicar en Google las reseñas de 4 y 5 estrellas.' },
+  { key: 'platillos_pulsera', label: 'Platillos en la pulsera', desc: 'Muestra el menú para calificar platillos en la liga del colaborador.', soloRestaurante: true },
+]
 
 export function modulosPorDefecto(tipo?: string | null): Modulos {
   const t = etiquetasNegocio(tipo).tipo
-  return { docks: true, propinas: t !== 'tienda' }
+  return { docks: true, colaboradores: t !== 'tienda', propinas: false, resenas_google: true, platillos_pulsera: false }
 }
 
-export function modulosDe(hotel: { modulos?: Partial<Modulos> | null } | null | undefined): Modulos {
-  return { docks: true, propinas: true, ...(hotel?.modulos ?? {}) }
+type ModulosGuardados = Partial<Modulos> | null | undefined
+
+export function modulosDe(hotel: { modulos?: ModulosGuardados } | null | undefined): Modulos {
+  const m = hotel?.modulos ?? {}
+  // Formato anterior: "propinas" significaba colaboradores con pulsera y no había cobro aparte
+  const legado = m.colaboradores === undefined
+  return {
+    docks: m.docks ?? true,
+    colaboradores: m.colaboradores ?? m.propinas ?? true,
+    propinas: legado ? false : (m.propinas ?? false),
+    resenas_google: m.resenas_google ?? true,
+    platillos_pulsera: m.platillos_pulsera ?? false,
+  }
 }
 
 // Nombre del plan según módulos activos (se muestra en admin; el precio se captura aparte)
 export function nombrePlan(m: Modulos) {
-  if (m.docks && m.propinas) return 'Docks + propinas'
-  if (m.propinas) return 'Solo propinas'
-  return 'Solo docks'
+  const partes = [m.docks && 'Docks', m.colaboradores && 'Pulseras', m.colaboradores && m.propinas && 'propinas'].filter(Boolean)
+  return partes.length ? partes.join(' + ') : 'Sin módulos'
 }
 
 export const TIPOS_NEGOCIO: { value: TipoNegocio; label: string }[] = [
@@ -46,3 +72,20 @@ export const TIPOS_NEGOCIO: { value: TipoNegocio; label: string }[] = [
   { value: 'restaurante', label: 'Restaurante' },
   { value: 'tienda', label: 'Tienda' },
 ]
+
+// Lo que la liga pública necesita saber del negocio. Si la RPC aún no existe en la BD,
+// se queda en lo seguro: sin propinas, sin platillos en pulsera, Google como siempre.
+export type ModulosPublicos = Pick<Modulos, 'colaboradores' | 'propinas' | 'resenas_google' | 'platillos_pulsera'>
+export const MODULOS_PUBLICOS_SEGUROS: ModulosPublicos = { colaboradores: true, propinas: false, resenas_google: true, platillos_pulsera: false }
+
+export async function fetchModulosPublicos(hotelId: string): Promise<ModulosPublicos> {
+  const { data, error } = await supabase.rpc('get_modulos_publicos', { p_hotel_id: hotelId })
+  if (error || !data) { if (error) console.error('Error cargando módulos:', error); return MODULOS_PUBLICOS_SEGUROS }
+  return { ...MODULOS_PUBLICOS_SEGUROS, ...(data as Partial<ModulosPublicos>) }
+}
+
+// true mientras la BD no tenga la migración de módulos (2026-12-15): la RPC pública aún no existe
+export async function migracionModulosPendiente() {
+  const { error } = await supabase.rpc('get_modulos_publicos', { p_hotel_id: '00000000-0000-0000-0000-000000000000' })
+  return !!error
+}

@@ -880,6 +880,21 @@ tr.is-clickable:active { transform: scale(.99); background: var(--surface-sunken
 .tk-segmented button[aria-checked="true"] { background: var(--surface-raised); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 3px 8px rgb(0 0 0 / 6%); }
 @media (pointer: coarse) { .tk-segmented button { min-height: 40px; } }
 
+/* Switch: fila completa clicable con texto a la izquierda y el interruptor a la derecha */
+.tk-switches { display: grid; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.tk-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; min-height: 56px; padding: 10px 14px; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; transition: background-color var(--d-fast) ease; }
+.tk-switches > .tk-switch + .tk-switch { border-top: 1px solid var(--border); }
+.tk-switch:hover:not(:disabled) { background: var(--surface-sunken); }
+.tk-switch:disabled { cursor: not-allowed; opacity: .5; }
+.tk-switch__text { display: grid; gap: 2px; min-width: 0; }
+.tk-switch__label { font: var(--t-label); }
+.tk-switch__desc { font: var(--t-small); color: var(--text-muted); }
+.tk-switch__track { position: relative; flex: none; width: 44px; height: 26px; border-radius: var(--r-full); background: var(--border-strong); transition: background-color var(--d-std) var(--ease); }
+.tk-switch__thumb { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform var(--d-std) var(--ease); }
+.tk-switch[aria-checked="true"] .tk-switch__track { background: var(--accent); }
+.tk-switch[aria-checked="true"] .tk-switch__thumb { transform: translateX(18px); }
+@media (prefers-reduced-motion: reduce) { .tk-switch__track, .tk-switch__thumb { transition: none; } }
+
 /* Transición entre pestañas: entra del lado hacia el que avanzas */
 @keyframes tk-view-fwd { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 @keyframes tk-view-back { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }

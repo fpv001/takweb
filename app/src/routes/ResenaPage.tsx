@@ -9,6 +9,7 @@ import logoUrl from '@/assets/tak-logo.webp'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { AgradecerGrupo } from '@/components/AgradecerGrupo'
 import { PlatillosCalificar, faltanEstrellasPlatillos, type PlatilloElegido } from '@/components/PlatillosCalificar'
+import { fetchModulosPublicos } from '@/lib/negocio'
 
 // Dock (placa NFC en mesa, barra o recepción). Según su modo:
 //   resena    -> reseña del lugar (sin colaborador)
@@ -140,8 +141,10 @@ export function ResenaPage({ linkId }: Props) {
     if (errorEquipo) console.error('Error cargando equipo del dock:', errorEquipo)
     if (errorCarga) console.error('Error cargando punto de reseñas:', errorCarga)
     if (errorCarga || !data) { setNotFound(true); document.title = 'tak'; return }
-    const p = data as Punto
-    const lista = p.modo === 'agradecer' || p.modo === 'ambos' ? ((miembros as Miembro[] | null) ?? []) : []
+    const mods = await fetchModulosPublicos((data as Punto).hotel_id)
+    // Funciones que tak! apagó para este negocio: sin Google el dock solo guarda la reseña; sin pulseras no hay equipo
+    const p = { ...(data as Punto), google_place_id: mods.resenas_google ? (data as Punto).google_place_id : null }
+    const lista = mods.colaboradores && (p.modo === 'agradecer' || p.modo === 'ambos') ? ((miembros as Miembro[] | null) ?? []) : []
     setEquipo(lista)
     setPunto(p)
     document.title = lista.length ? `Agradece · ${p.negocio_nombre} · tak` : `Reseña · ${p.negocio_nombre} · tak`
