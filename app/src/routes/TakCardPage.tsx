@@ -9,7 +9,7 @@ import logoUrl from '@/assets/tak-logo.webp'
 // Pulsera tak! de un admin (/k/<codigo>): linktree "Conoce tak!".
 //   Conoce tak!          -> landing (tak_config.conoce_url)
 //   Deja una reseña      -> estrellas + comentario; 4-5 estrellas y Place ID -> Google con el texto copiado
-//   Ver video            -> elige Dock o Pulsera y se reproduce aquí mismo (app/public/videos)
+//   Ver video            -> el video de tak! (pulsera y dock, vertical) se reproduce aquí mismo (app/public/videos)
 // Cada toque se registra por pulsera (registrar_tak_evento) para medir a cada admin.
 
 const translations = {
@@ -23,11 +23,7 @@ const translations = {
     resenaDesc: 'Cuéntanos qué te pareció',
     video: 'Ver video',
     videoDesc: 'Dock y pulsera tak!',
-    videoPick: '¿Qué quieres ver?',
-    dock: 'Dock tak!',
-    dockDesc: 'Propinas y reseñas desde el mostrador',
-    pulsera: 'Pulsera tak!',
-    pulseraDesc: 'Propinas y reseñas con un toque',
+    videoTitle: 'Así funciona tak!',
     soon: 'Próximamente',
     back: 'Volver',
     reviewTitle: '¿Qué te pareció tak!?',
@@ -57,11 +53,7 @@ const translations = {
     resenaDesc: 'Tell us what you think',
     video: 'Watch the video',
     videoDesc: 'tak! dock and wristband',
-    videoPick: 'What would you like to see?',
-    dock: 'tak! Dock',
-    dockDesc: 'Tips and reviews from the counter',
-    pulsera: 'tak! Wristband',
-    pulseraDesc: 'Tips and reviews with one tap',
+    videoTitle: 'How tak! works',
     soon: 'Coming soon',
     back: 'Back',
     reviewTitle: 'What did you think of tak!?',
@@ -85,9 +77,8 @@ const translations = {
 
 type Tarjeta = { nombre: string; foto_url: string | null; google_place_id: string | null; video_url: string | null; conoce_url: string }
 type Evento = 'abrir' | 'conoce' | 'resena' | 'video' | 'google'
-type Video = 'dock' | 'pulsera'
 
-const videoSrc = (v: Video, ext: 'mp4' | 'jpg') => `${import.meta.env.BASE_URL}videos/tak-${v}.${ext}`
+const videoSrc = (ext: 'mp4' | 'jpg') => `${import.meta.env.BASE_URL}videos/tak.${ext}`
 
 const GOOGLE_KEY = 'tak_google_tak'
 
@@ -110,7 +101,6 @@ export function TakCardPage({ codigo }: { codigo: string }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const [video, setVideo] = useState<Video | null>(null)
 
   useEffect(() => { cargar() }, [codigo])
 
@@ -263,22 +253,9 @@ export function TakCardPage({ codigo }: { codigo: string }) {
       {bar}
       {header}
       <main className="tk-gcard">
-        <Btn variant="text" icon="back" onClick={() => { if (video) setVideo(null); else setVista('menu') }}>{t.back}</Btn>
-        {video ? (
-          <>
-            <h2 className="tk-gtitle">{t[video]}</h2>
-            <video key={video} className="tk-video" src={videoSrc(video, 'mp4')} poster={videoSrc(video, 'jpg')}
-              controls autoPlay playsInline preload="metadata" />
-          </>
-        ) : (
-          <>
-            <h2 className="tk-gtitle">{t.videoPick}</h2>
-            <div className="tk-options">
-              {option(() => setVideo('dock'), 'play', t.dock, t.dockDesc)}
-              {option(() => setVideo('pulsera'), 'play', t.pulsera, t.pulseraDesc)}
-            </div>
-          </>
-        )}
+        <Btn variant="text" icon="back" onClick={() => setVista('menu')}>{t.back}</Btn>
+        <h2 className="tk-gtitle">{t.videoTitle}</h2>
+        <video className="tk-video" src={videoSrc('mp4')} poster={videoSrc('jpg')} controls autoPlay playsInline preload="metadata" />
         {footer}
       </main>
     </div>
