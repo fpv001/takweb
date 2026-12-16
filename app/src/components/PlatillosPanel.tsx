@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import {
-  borrarFotoPlatillo, fotoPlatilloUrl, subirFotoPlatillo, type CalificacionPlatillo, type Platillo,
+  borrarFotoPlatillo, fotoPesada, fotoPlatilloUrl, optimizarFotoPlatillo, subirFotoPlatillo, type CalificacionPlatillo, type Platillo,
 } from '@/lib/platillos'
 import type { Sucursal } from '@/components/SucursalesPanel'
 import {
@@ -24,8 +24,39 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState<Platillo | 'new' | null>(null)
   const [aviso, setAviso] = useState('')
+  // Fotos pesadas (PNG de Safari o muy grandes) que hacen lenta la página del cliente
+  const [pesadas, setPesadas] = useState<Platillo[]>([])
+  const [optimizando, setOptimizando] = useState<{ hechas: number; total: number } | null>(null)
 
   useEffect(() => { load() }, [hotelId])
+
+  async function revisarFotos(lista: Platillo[]) {
+    const conFoto = lista.filter(p => p.foto_path)
+    const marcas = await Promise.all(conFoto.map(p => fotoPesada(p.foto_path!)))
+    setPesadas(conFoto.filter((_, i) => marcas[i]))
+  }
+
+  // Una por una: sube la versión ligera, apunta el platillo a ella y luego borra la vieja
+  async function optimizarFotos() {
+    const lista = pesadas
+    let fallos = 0
+    setOptimizando({ hechas: 0, total: lista.length })
+    for (const [i, p] of lista.entries()) {
+      try {
+        const nueva = await optimizarFotoPlatillo(hotelId, p.foto_path!)
+        const { error } = await supabase.from('platillos').update({ foto_path: nueva }).eq('id', p.id)
+        if (error) { await borrarFotoPlatillo(nueva); throw error }
+        await borrarFotoPlatillo(p.foto_path!)
+      } catch (err) {
+        console.error('Error optimizando foto de', p.nombre, err)
+        fallos++
+      }
+      setOptimizando({ hechas: i + 1, total: lista.length })
+    }
+    setOptimizando(null)
+    if (fallos) setAviso(`No se pudieron optimizar ${fallos} ${fallos === 1 ? 'foto' : 'fotos'}. Intenta de nuevo.`)
+    load()
+  }
 
   async function load() {
     const [{ data: pl, error: e1 }, { data: cs, error: e2 }] = await Promise.all([
@@ -37,6 +68,7 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
     setPlatillos((pl as Platillo[]) ?? [])
     setCalifs((cs as CalificacionPlatillo[]) ?? [])
     setLoading(false)
+    revisarFotos((pl as Platillo[]) ?? [])
   }
 
   async function toggle(p: Platillo) {
@@ -49,7 +81,6 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
     const cs = califs.filter(c => c.platillo_id === p.id)
     return [p.id, { n: cs.length, promedio: cs.length ? cs.reduce((s, c) => s + c.estrellas, 0) / cs.length : 0 }]
   }))
-  const comentarios = califs.filter(c => c.comentario).slice(0, 20)
   const nombreSucursal = (id: string | null) => id ? sucursales.find(s => s.id === id)?.nombre ?? '—' : 'Todas'
 
   if (loading) return <Spinner />
@@ -62,6 +93,18 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
         action={<Btn icon="plus" onClick={() => setModal('new')}>Nuevo platillo</Btn>}
       />
       {aviso && <Alert>{aviso}</Alert>}
+      {pesadas.length > 0 && (
+        <Alert tone="warning">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>
+              {optimizando
+                ? `Optimizando fotos… ${optimizando.hechas} de ${optimizando.total}`
+                : `${pesadas.length} ${pesadas.length === 1 ? 'foto pesa' : 'fotos pesan'} de más y hacen que el menú tarde en cargar para tus clientes.`}
+            </span>
+            <Btn small onClick={optimizarFotos} disabled={!!optimizando} loading={!!optimizando}>Optimizar fotos</Btn>
+          </div>
+        </Alert>
+      )}
       {platillos.length === 0 ? (
         <EmptyState
           icon="camera"
@@ -99,29 +142,7 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
       )}
 
       {platillos.length > 0 && (
-        <>
-          <SectionHeader title="Comentarios recientes" subtitle="Lo que escriben tus clientes sobre cada platillo" />
-          <Card>
-            {comentarios.length === 0 ? (
-              <EmptyState inline icon="message" title="Sin comentarios aún" text="Aparecerán aquí cuando un cliente comente un platillo." />
-            ) : (
-              <div className="tk-list">
-                {comentarios.map(c => (
-                  <div key={c.id} className="tk-list__item">
-                    <div className="tk-list__main">
-                      <p className="tk-list__name">{platillos.find(p => p.id === c.platillo_id)?.nombre ?? '—'}</p>
-                      <p className="tk-list__meta" style={{ whiteSpace: 'normal' }}>{c.comentario}</p>
-                    </div>
-                    <div className="tk-list__end">
-                      <Stars value={c.estrellas} />
-                      <span className="tk-list__meta">{formatDate(c.created_at)}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </>
+        <p className="tk-muted" style={{ marginTop: 16 }}>Las reseñas y comentarios de cada platillo están en Reseñas › Platillos.</p>
       )}
 
       {modal !== null && (

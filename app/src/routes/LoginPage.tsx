@@ -3,7 +3,7 @@ import { animate, createScope, createTimeline, stagger, type Scope } from 'anime
 import { useAuth } from '@/context/AuthContext'
 import { Alert, Btn } from '@/components/UI'
 import { TakLogo } from '@/components/TakLogo'
-import { loadColaborador, loadHotel } from '@/routes/loaders'
+import { loadColaborador, loadEstablecimiento } from '@/routes/loaders'
 
 // El logo de la pantalla de arranque mide 1.25× el del login (ver .tk-launch__logo)
 const LAUNCH_SCALE = 1.25
@@ -23,7 +23,7 @@ export function LoginPage() {
   // la hoja sube firme y el "toque" emite una sola onda. Sin rebotes: se siente app, no web.
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1200))
-    idle(() => { loadColaborador(); loadHotel() })
+    idle(() => { loadColaborador(); loadEstablecimiento() })
     if (quieto || !root.current) return
     const mark = root.current.querySelector<HTMLElement>('.tk-auth__mark')!
     const r = mark.getBoundingClientRect()

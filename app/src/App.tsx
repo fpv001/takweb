@@ -3,12 +3,12 @@ import { useAuth } from '@/context/AuthContext'
 import { Btn, AppSkeleton, LaunchScreen } from '@/components/UI'
 import { Icon } from '@/components/Icon'
 import { CambiarPassword } from '@/components/CambiarPassword'
-import { loadAtlas, loadColaborador, loadHotel, loadLogin, loadResena, loadTakCard, loadTip } from '@/routes/loaders'
+import { loadAtlas, loadColaborador, loadEstablecimiento, loadLogin, loadResena, loadTakCard, loadTip } from '@/routes/loaders'
 
 // Cada ruta es su propio archivo: el huésped no descarga los paneles ni las gráficas
 const LoginPage = lazy(() => loadLogin().then(m => ({ default: m.LoginPage })))
 const AtlasAdmin = lazy(() => loadAtlas().then(m => ({ default: m.AtlasAdmin })))
-const HotelDashboard = lazy(() => loadHotel().then(m => ({ default: m.HotelDashboard })))
+const EstablecimientoDashboard = lazy(() => loadEstablecimiento().then(m => ({ default: m.EstablecimientoDashboard })))
 const ColaboradorDashboard = lazy(() => loadColaborador().then(m => ({ default: m.ColaboradorDashboard })))
 const TipPage = lazy(() => loadTip().then(m => ({ default: m.TipPage })))
 const ResenaPage = lazy(() => loadResena().then(m => ({ default: m.ResenaPage })))
@@ -62,7 +62,7 @@ function Panel({ rol, hotelId, colaboradorId, onSignOut }: { rol: string; hotelI
       return <AtlasAdmin />
     case 'hotel_admin':
       if (!hotelId) return <ErrorPerfil mensaje="Tu cuenta no tiene un hotel asignado. Contacta a tu administrador de tak!" onSignOut={onSignOut} />
-      return <HotelDashboard hotelId={hotelId} />
+      return <EstablecimientoDashboard hotelId={hotelId} />
     case 'colaborador':
       if (!colaboradorId) return <ErrorPerfil mensaje="Tu cuenta no tiene un colaborador asignado. Contacta a tu administrador de tak!" onSignOut={onSignOut} />
       return <ColaboradorDashboard linkId={colaboradorId} useId />

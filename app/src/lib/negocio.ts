@@ -10,11 +10,11 @@ export function etiquetasNegocio(tipo?: string | null) {
   const t: TipoNegocio = tipo === 'restaurante' || tipo === 'tienda' || tipo === 'comercio' ? (tipo === 'comercio' ? 'tienda' : tipo) : 'hotel'
   switch (t) {
     case 'restaurante':
-      return { tipo: t, singular: 'restaurante', singularCap: 'Restaurante', panelTitulo: 'Panel del restaurante', rolAdmin: 'Administrador' }
+      return { tipo: t, singular: 'restaurante', singularCap: 'Restaurante', panelTitulo: 'Panel del restaurante', rolAdmin: 'Administrador', clientes: 'clientes' }
     case 'tienda':
-      return { tipo: t, singular: 'tienda', singularCap: 'Tienda', panelTitulo: 'Panel de la tienda', rolAdmin: 'Administrador' }
+      return { tipo: t, singular: 'tienda', singularCap: 'Tienda', panelTitulo: 'Panel de la tienda', rolAdmin: 'Administrador', clientes: 'clientes' }
     default:
-      return { tipo: t, singular: 'hotel', singularCap: 'Hotel', panelTitulo: 'Panel de gerencia', rolAdmin: 'Gerente' }
+      return { tipo: t, singular: 'hotel', singularCap: 'Hotel', panelTitulo: 'Panel de gerencia', rolAdmin: 'Gerente', clientes: 'huéspedes' }
   }
 }
 
