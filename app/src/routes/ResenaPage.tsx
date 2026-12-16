@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon'
 import logoUrl from '@/assets/tak-logo.webp'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { AgradecerGrupo } from '@/components/AgradecerGrupo'
+import { claveResenaDock, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
 import { PlatillosCalificar, faltanEstrellasPlatillos, type PlatilloElegido } from '@/components/PlatillosCalificar'
 import { fetchModulosPublicos } from '@/lib/negocio'
 
@@ -207,12 +208,21 @@ export function ResenaPage({ linkId }: Props) {
       setError(t.saveError)
       return false
     }
+    marcarResena(claveResenaDock(linkId))
     return true
+  }
+
+  // Una reseña por hora desde este teléfono en este dock
+  function esperaPorHora() {
+    const minutos = minutosParaResenar(claveResenaDock(linkId))
+    if (minutos) setError(mensajeEspera(minutos, detectLang()))
+    return minutos > 0
   }
 
   async function handleEnviar() {
     if (!punto || starRating === 0 || saving) return
     if (faltanEstrellas) { setError(t.dishMissing); return }
+    if (esperaPorHora()) return
     setSaving(true)
     setError('')
     const ok = await guardar(false)
@@ -224,6 +234,7 @@ export function ResenaPage({ linkId }: Props) {
   function handlePublicarGoogle() {
     if (!punto?.google_place_id || starRating < 4 || saving) return
     if (faltanEstrellas) { setError(t.dishMissing); return }
+    if (esperaPorHora()) return
     const value = texto.trim()
     if (value) copiarTexto(value)
     window.open(googleReviewUrl(punto.google_place_id), '_blank', 'noopener')

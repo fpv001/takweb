@@ -7,6 +7,7 @@ import { Icon, type IconName } from '@/components/Icon'
 import logoUrl from '@/assets/tak-logo.webp'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { PlatillosCalificar, faltanEstrellasPlatillos, mensajeFaltanEstrellas, type PlatilloElegido } from '@/components/PlatillosCalificar'
+import { claveResenaColaborador, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
 import { fetchModulosPublicos, MODULOS_PUBLICOS_SEGUROS, type ModulosPublicos } from '@/lib/negocio'
 
 const SUGGESTED_AMOUNTS = [50, 100, 200]
@@ -333,6 +334,15 @@ export function TipPage({ linkId }: Props) {
     setErrorGuardar((lang === 'es' ? 'No pudimos guardar tu reseña. Intenta de nuevo.' : "We couldn't save your review. Please try again.") + (detalle ? ` (${detalle})` : ''))
   }
 
+  // Una reseña por hora desde este teléfono. No aplica si es la misma reseña de esta visita (se actualiza).
+  function esperaPorHora() {
+    if (pendingReviewId || !colaborador) return false
+    const minutos = minutosParaResenar(claveResenaColaborador(linkId))
+    if (!minutos) return false
+    setErrorGuardar(mensajeEspera(minutos, lang, colaborador.nombre.split(' ')[0]))
+    return true
+  }
+
   function platillosIncompletos() {
     if (!faltanEstrellasPlatillos(elegidos)) return false
     setErrorPlatillos(mensajeFaltanEstrellas())
@@ -342,7 +352,7 @@ export function TipPage({ linkId }: Props) {
   // Abre Google en el mismo gesto del usuario y guarda la reseña sin bloquear
   function handleOpenGoogleReviews() {
     if (!googleActivo || !hotel?.google_place_id || !colaborador || starRating < 4 || googleDone) return
-    if (platillosIncompletos()) return
+    if (platillosIncompletos() || esperaPorHora()) return
     const texto = reviewText.trim()
     if (texto) copyToClipboard(texto)
     window.open(googleReviewUrl(hotel.google_place_id), '_blank', 'noopener')
@@ -374,6 +384,7 @@ export function TipPage({ linkId }: Props) {
           })
         if (error) throw error
         setPendingReviewId(id)
+        marcarResena(claveResenaColaborador(linkId))
         guardarFlow(linkId, { reviewId: id, estrellas, texto })
         return id
       } catch (err) {
@@ -415,7 +426,10 @@ export function TipPage({ linkId }: Props) {
   async function guardarTodo(): Promise<unknown> {
     let fallo: unknown = null
     try { await guardarPlatillos() } catch (err) { fallo = err }
-    try { setPendingReviewId(await persistReview()) } catch (err) {
+    try {
+      setPendingReviewId(await persistReview())
+      marcarResena(claveResenaColaborador(linkId))
+    } catch (err) {
       console.error('Error saving review:', err)
       fallo = err
     }
@@ -425,6 +439,8 @@ export function TipPage({ linkId }: Props) {
   async function handleReviewWithoutTip() {
     if (!colaborador || starRating === 0) return
     if (platillosIncompletos()) return
+    setErrorGuardar('')
+    if (esperaPorHora()) return
     setLoading(true)
     setErrorGuardar('')
     const fallo = await guardarTodo()
@@ -444,6 +460,8 @@ export function TipPage({ linkId }: Props) {
   async function handleReviewWithTip() {
     if (!colaborador || starRating === 0) return
     if (platillosIncompletos()) return
+    setErrorGuardar('')
+    if (esperaPorHora()) return
     setLoading(true)
     setErrorGuardar('')
     const fallo = await guardarTodo()
@@ -502,6 +520,8 @@ export function TipPage({ linkId }: Props) {
 
   async function handleCommentSubmit() {
     if (!colaborador || !commentText.trim()) return
+    setErrorGuardar('')
+    if (esperaPorHora()) return
     setLoading(true)
     setErrorGuardar('')
     // supabase-js no lanza excepción: el rechazo llega en error
@@ -519,6 +539,7 @@ export function TipPage({ linkId }: Props) {
       setLoading(false)
       return
     }
+    marcarResena(claveResenaColaborador(linkId))
     localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
     setSuccessMessage((t.successComment as (name: string) => string)(colaborador.nombre))
     setSuccessType('comment')

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { detectLang, formatMXN } from '@/lib/utils'
 import { enviarCalificacionesPlatillos, type PlatilloPublico } from '@/lib/platillos'
+import { claveResenaColaborador, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
 import { Alert, Avatar, Btn } from '@/components/UI'
 import { Icon } from '@/components/Icon'
 import { PlatillosCalificar, faltanEstrellasPlatillos, mensajeFaltanEstrellas, type PlatilloElegido } from '@/components/PlatillosCalificar'
@@ -135,6 +136,12 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
       return
     }
     if (faltanEstrellasPlatillos(elegidos)) { setError(mensajeFaltanEstrellas()); return }
+    // Una reseña por hora por persona desde este teléfono
+    for (const p of personas) {
+      if (!(estrellas[p.id] ?? 0) && !comentario.trim()) continue
+      const minutos = minutosParaResenar(claveResenaColaborador(p.link_unico))
+      if (minutos) { setError(mensajeEspera(minutos, detectLang(), primerNombre(p.nombre))); return }
+    }
     setSaving(true)
     setError('')
     try {
@@ -158,6 +165,7 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
           hotel_id: p.hotel_id, colaborador_id: p.id, punto_id: puntoId,
         })
         if (err) throw err
+        marcarResena(claveResenaColaborador(p.link_unico))
         resenas[p.id] = id
       }
 
