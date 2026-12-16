@@ -74,6 +74,10 @@
       "destination": "/admin"
     },
     {
+      "source": "/cookies",
+      "destination": "/admin"
+    },
+    {
       "source": "/dashboard/:path*",
       "destination": "/admin"
     },

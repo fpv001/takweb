@@ -190,6 +190,7 @@
     'foot.contact': 'Contact',
     'foot.terms': 'Terms of use',
     'foot.privacy': 'Privacy',
+    'foot.cookies': 'Cookies',
 
     'legal.privacy': 'Privacy Notice',
     'legal.terms': 'Terms of use',
