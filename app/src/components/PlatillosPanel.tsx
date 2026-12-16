@@ -9,6 +9,7 @@ import {
   EmptyState, Card, Stars, Spinner, SectionHeader,
 } from '@/components/UI'
 import { Icon } from '@/components/Icon'
+import { AjustarFoto } from '@/components/AjustarFoto'
 
 type Props = { hotelId: string; sucursales: Sucursal[] }
 
@@ -147,16 +148,33 @@ function PlatilloModal({ hotelId, platillo, sucursales, siguienteOrden, onClose,
   const [preview, setPreview] = useState<string | null>(fotoPlatilloUrl(platillo?.foto_path ?? null))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // original: la foto completa (sin recortar) para poder volver a acomodarla; ajustando: editor abierto
+  const [original, setOriginal] = useState<string | null>(preview)
+  const [ajustando, setAjustando] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const urls = useRef<string[]>([])
 
-  useEffect(() => () => { if (archivo && preview) URL.revokeObjectURL(preview) }, [archivo, preview])
+  useEffect(() => () => urls.current.forEach(u => URL.revokeObjectURL(u)), [])
+
+  function objectUrl(f: Blob) {
+    const u = URL.createObjectURL(f)
+    urls.current.push(u)
+    return u
+  }
 
   function elegirFoto(f: File | undefined) {
+    if (inputRef.current) inputRef.current.value = ''
     if (!f) return
     if (!f.type.startsWith('image/')) { setError('Elige una imagen (JPG, PNG o WebP).'); return }
     setError('')
+    setAjustando(objectUrl(f))
+  }
+
+  function fotoAcomodada(f: File) {
+    setOriginal(ajustando)
     setArchivo(f)
-    setPreview(URL.createObjectURL(f))
+    setPreview(objectUrl(f))
+    setAjustando(null)
   }
 
   async function handleSave() {
@@ -189,15 +207,21 @@ function PlatilloModal({ hotelId, platillo, sucursales, siguienteOrden, onClose,
 
   return (
     <Modal title={platillo ? 'Editar platillo' : 'Nuevo platillo'} onClose={onClose}>
-      <FormField label="Foto" hint="Una foto clara del platillo. Se ajusta automáticamente para cargar rápido.">
+      <FormField label="Foto" hint="Una foto clara del platillo. Usa «Acomodar foto» para centrarla como quieres que se vea.">
         <button type="button" className="tk-dish-upload" onClick={() => inputRef.current?.click()}>
           {preview ? <img src={preview} alt="Vista previa del platillo" /> : (
             <span className="tk-dish-upload__empty"><Icon name="camera" /><span>Elegir foto</span></span>
           )}
         </button>
         <input ref={inputRef} type="file" accept="image/*" hidden onChange={e => elegirFoto(e.target.files?.[0])} />
-        {preview && <Btn small variant="secondary" icon="camera" onClick={() => inputRef.current?.click()}>Cambiar foto</Btn>}
+        {preview && (
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Btn small variant="secondary" icon="camera" onClick={() => inputRef.current?.click()}>Cambiar foto</Btn>
+            {original && <Btn small variant="secondary" onClick={() => setAjustando(original)}>Acomodar foto</Btn>}
+          </span>
+        )}
       </FormField>
+      {ajustando && <AjustarFoto src={ajustando} onCancel={() => setAjustando(null)} onListo={fotoAcomodada} />}
       <FormField label="Nombre del platillo">
         <Input value={nombre} onChange={setNombre} placeholder="Tacos al pastor" />
       </FormField>
