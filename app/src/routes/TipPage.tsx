@@ -4,7 +4,7 @@ import { getInitials, formatMXN, detectLang } from '@/lib/utils'
 import { googleReviewUrl } from '@/lib/googlePlace'
 import { Alert, Avatar, Btn, Skeleton } from '@/components/UI'
 import { Icon, type IconName } from '@/components/Icon'
-import logoUrl from '@/assets/tak-logo.webp'
+import { GuestBar } from '@/components/GuestBar'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { PlatillosCalificar, faltanEstrellasPlatillos, mensajeFaltanEstrellas, type PlatilloElegido } from '@/components/PlatillosCalificar'
 import { fetchModulosPublicos, MODULOS_PUBLICOS_SEGUROS, type ModulosPublicos } from '@/lib/negocio'
@@ -525,7 +525,7 @@ export function TipPage({ linkId }: Props) {
 
   const header = colaborador && (
     <>
-      <div className="tk-gbar"><img src={logoUrl} alt="tak!" /><span className="tk-gbar__tag">{t.tag}</span></div>
+      <GuestBar logo={mods.logo_url} nombre={hotel?.nombre} tag={t.tag} />
       <header className="tk-ghead">
         <Avatar name={colaborador.nombre} src={colaborador.foto_url} size={96} />
         <div>
@@ -541,7 +541,7 @@ export function TipPage({ linkId }: Props) {
 
   if (notFound) return (
     <div className="tk-guest">
-      <div className="tk-gbar"><img src={logoUrl} alt="tak!" /></div>
+      <GuestBar />
       <main className="tk-gcard">
         <div className="tk-success">
           <span className="tk-empty__mark"><Icon name="error" /></span>
@@ -555,7 +555,7 @@ export function TipPage({ linkId }: Props) {
 
   if (!colaborador) return (
     <div className="tk-guest" aria-busy="true">
-      <div className="tk-gbar"><img src={logoUrl} alt="tak!" /></div>
+      <GuestBar />
       <header className="tk-ghead" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
         <Skeleton h={88} w={88} r={999} />
         <Skeleton h={28} w={180} />

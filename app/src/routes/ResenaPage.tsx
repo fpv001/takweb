@@ -5,7 +5,7 @@ import { copiarTexto, googleReviewUrl } from '@/lib/googlePlace'
 import { Alert, Avatar, Btn, Skeleton } from '@/components/UI'
 import { BottomSheet } from '@/components/BottomSheet'
 import { Icon } from '@/components/Icon'
-import logoUrl from '@/assets/tak-logo.webp'
+import { GuestBar } from '@/components/GuestBar'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { AgradecerGrupo } from '@/components/AgradecerGrupo'
 import { PlatillosCalificar, faltanEstrellasPlatillos, type PlatilloElegido } from '@/components/PlatillosCalificar'
@@ -104,6 +104,7 @@ export function ResenaPage({ linkId }: Props) {
   const t = translations[lang]
 
   const [punto, setPunto] = useState<Punto | null>(null)
+  const [marcaLogo, setMarcaLogo] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [starRating, setStarRating] = useState(0)
   const [texto, setTexto] = useState('')
@@ -144,6 +145,7 @@ export function ResenaPage({ linkId }: Props) {
     if (errorCarga || !data) { setNotFound(true); document.title = 'tak'; return }
     const mods = await fetchModulosPublicos((data as Punto).hotel_id)
     setConPropina(mods.colaboradores && mods.propinas)
+    setMarcaLogo(mods.logo_url)
     // Funciones que tak! apagó para este negocio: sin Google el dock solo guarda la reseña; sin pulseras no hay equipo
     const p = { ...(data as Punto), google_place_id: mods.resenas_google ? (data as Punto).google_place_id : null }
     const lista = mods.colaboradores && (p.modo === 'agradecer' || p.modo === 'ambos') ? ((miembros as Miembro[] | null) ?? []) : []
@@ -240,7 +242,7 @@ export function ResenaPage({ linkId }: Props) {
 
   if (notFound) return (
     <div className="tk-guest">
-      <div className="tk-gbar"><img src={logoUrl} alt="tak!" /></div>
+      <GuestBar />
       <main className="tk-gcard">
         <div className="tk-success">
           <span className="tk-empty__mark"><Icon name="error" /></span>
@@ -254,7 +256,7 @@ export function ResenaPage({ linkId }: Props) {
 
   if (!punto) return (
     <div className="tk-guest" aria-busy="true">
-      <div className="tk-gbar"><img src={logoUrl} alt="tak!" /></div>
+      <GuestBar />
       <header className="tk-ghead" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
         <Skeleton h={28} w={180} />
       </header>
@@ -266,7 +268,7 @@ export function ResenaPage({ linkId }: Props) {
 
   const header = (
     <>
-      <div className="tk-gbar"><img src={logoUrl} alt="tak!" /><span className="tk-gbar__tag">{t.tag}</span></div>
+      <GuestBar logo={marcaLogo} nombre={punto.negocio_nombre} tag={t.tag} />
       <header className="tk-ghead">
         <div>
           <p className="tk-ghead__hello">{t.hello}</p>
@@ -361,7 +363,7 @@ export function ResenaPage({ linkId }: Props) {
 
   if (grupo) return (
     <div className="tk-guest tk-guest--compact">
-      <div className="tk-gbar"><img src={logoUrl} alt="tak!" /><span className="tk-gbar__tag">{t.tag}</span></div>
+      <GuestBar logo={marcaLogo} nombre={punto.negocio_nombre} tag={t.tag} />
       <AgradecerGrupo
         dockLink={linkId}
         puntoId={punto.punto_id}

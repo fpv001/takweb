@@ -44,3 +44,22 @@ export function subirFotoColaborador(colaboradorId: string, file: File) {
 export function subirFotoTarjeta(tarjetaId: string, file: File) {
   return subir('tak', tarjetaId, file)
 }
+
+// Logo del negocio para la liga con su marca: conserva proporción y transparencia, máx. 640 px de lado
+export async function subirLogoNegocio(hotelId: string, file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('Solo se permiten imágenes')
+  if (file.size > MAX_ORIGINAL) throw new Error('La imagen es demasiado grande')
+  let bmp: ImageBitmap
+  try { bmp = await createImageBitmap(file) } catch { throw new Error('No se pudo leer el logo. Usa PNG') }
+  const k = Math.min(1, 640 / Math.max(bmp.width, bmp.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bmp.width * k)
+  canvas.height = Math.round(bmp.height * k)
+  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+  bmp.close()
+  const blob = await new Promise<Blob>((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('No se pudo procesar el logo')), 'image/webp', 0.9))
+  const path = `${hotelId}.${Date.now()}.webp`
+  const { error } = await supabase.storage.from('logos').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000' })
+  if (error) throw new Error(error.message)
+  return supabase.storage.from('logos').getPublicUrl(path).data.publicUrl
+}

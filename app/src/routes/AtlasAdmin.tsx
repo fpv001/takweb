@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStickyState } from '@/lib/sticky'
 import { supabase } from '@/integrations/supabase/client'
 import { getInitials, formatMXN } from '@/lib/utils'
@@ -11,7 +11,8 @@ import { exportCSV, formatDateFull } from '@/lib/export'
 import { googleReviewUrl, limpiarPlaceId } from '@/lib/googlePlace'
 import { etiquetasNegocio, TIPOS_NEGOCIO, type TipoNegocio, type Modulos, modulosDe, modulosPorDefecto, nombrePlan, MODULOS_INFO, migracionModulosPendiente } from '@/lib/negocio'
 import { TIP_BASE_URL, insertarColaborador, linkColaborador } from '@/lib/slug'
-import { subirFotoColaborador } from '@/lib/fotos'
+import { subirFotoColaborador, subirLogoNegocio } from '@/lib/fotos'
+import { GuestBar } from '@/components/GuestBar'
 import { FotoPicker } from '@/components/FotoPicker'
 import {
   AppLayout, PageContent, PageHeader, SectionHeader, Card, KpiRow, KpiCard,
@@ -23,7 +24,7 @@ import { TrendBars, KpiSpark } from '@/components/Stats'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-type Hotel = { id: string; nombre: string; tipo: string | null; stripe_api_key: string | null; google_place_id: string | null; created_at: string; modulos: Partial<Modulos> | null; precio_mensual: number | null }
+type Hotel = { id: string; nombre: string; tipo: string | null; stripe_api_key: string | null; google_place_id: string | null; created_at: string; modulos: Partial<Modulos> | null; precio_mensual: number | null; logo_url?: string | null }
 type Dock = { id: string; hotel_id: string }
 type Colaborador = { id: string; nombre: string; puesto: string | null; hotel_id: string; activo: boolean; link_unico: string; created_at: string; foto_url: string | null; telefono: string | null; fecha_ingreso: string | null; notas: string | null }
 type Propina = { id: string; monto_total: number; estado: string; hotel_id: string; colaborador_id: string; created_at: string }
@@ -628,6 +629,18 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [migracionPendiente, setMigracionPendiente] = useState(false)
+  const [logoFile, setLogoFile] = useState<File | null>(null)
+  const [logoQuitado, setLogoQuitado] = useState(false)
+  const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  const logoRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!logoFile) { setLogoPreview(null); return }
+    const url = URL.createObjectURL(logoFile)
+    setLogoPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [logoFile])
+  const logoActual = logoPreview ?? (logoQuitado ? null : hotel?.logo_url ?? null)
 
   useEffect(() => { migracionModulosPendiente().then(setMigracionPendiente) }, [])
 
@@ -649,6 +662,7 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
     setSaving(true)
     setError('')
     try {
+      let hotelId = hotel?.id
       if (hotel) {
         const { error: errorUpdate } = await supabase.from('hotels').update({ nombre: nombre.trim(), tipo, stripe_api_key: stripe.trim() || null, ...extra }).eq('id', hotel.id)
         if (errorUpdate) { setError(errorUpdate.message); return }
@@ -657,8 +671,16 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
           if (errorPlace) { setError('No se pudo guardar el Google Place ID: ' + errorPlace.message); return }
         }
       } else {
-        const { error: errorInsert } = await supabase.from('hotels').insert({ nombre: nombre.trim(), tipo, stripe_api_key: stripe.trim() || null, ...extra })
+        const { data: nuevo, error: errorInsert } = await supabase.from('hotels').insert({ nombre: nombre.trim(), tipo, stripe_api_key: stripe.trim() || null, ...extra }).select('id').single()
         if (errorInsert) { setError(errorInsert.message); return }
+        hotelId = nuevo.id
+      }
+      if (hotelId && (logoFile || (logoQuitado && hotel?.logo_url))) {
+        try {
+          const logo_url = logoFile ? await subirLogoNegocio(hotelId, logoFile) : null
+          const { error: errorLogo } = await supabase.from('hotels').update({ logo_url }).eq('id', hotelId)
+          if (errorLogo) throw new Error(errorLogo.message)
+        } catch (e: any) { setError('El negocio se guardó, pero el logo no: ' + e.message); return }
       }
       onSave()
     } catch (e: any) { setError(e.message) } finally { setSaving(false) }
@@ -691,6 +713,20 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
             )
           })}
         </div>
+        {modulos.marca && (
+          <div style={{ marginTop: 12 }}>
+            <div className="tk-guest" style={{ minHeight: 0, borderRadius: 16, marginBottom: 8 }}>
+              <GuestBar logo={logoActual} nombre={nombre} tag="Así se ve la liga" />
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Btn small variant="secondary" icon="camera" onClick={() => logoRef.current?.click()}>{logoActual ? 'Cambiar logo' : 'Subir logo'}</Btn>
+              {logoActual && <Btn small variant="text" icon="trash" onClick={() => { setLogoFile(null); setLogoQuitado(true); if (logoRef.current) logoRef.current.value = '' }}>Quitar</Btn>}
+            </div>
+            <span className="tk-field__hint">PNG con fondo transparente, horizontal de preferencia. Sin logo, la liga se ve con el de tak!.</span>
+            <input ref={logoRef} type="file" accept="image/png,image/webp" style={{ display: 'none' }}
+              onChange={e => { const f = e.target.files?.[0]; if (f) { setLogoFile(f); setLogoQuitado(false) } }} />
+          </div>
+        )}
         <span className="tk-field__hint">
           Plan: {nombrePlan(modulos)}.{modulos.propinas && modulos.colaboradores ? ' El cobro real de propinas requiere Conekta; mientras tanto solo funciona en negocios demo.' : ''}
         </span>

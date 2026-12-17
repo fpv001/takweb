@@ -649,6 +649,11 @@ body:has(.tk-guest) { background: var(--brand-500); }
 .tk-gbar { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 var(--s-6); }
 .tk-gbar img { width: 68px; filter: drop-shadow(0 3px 6px rgb(126 42 37 / 22%)); }
 .tk-gbar__tag { font: var(--t-caption); font-weight: 700; letter-spacing: .02em; padding: 6px 12px; border-radius: var(--r-full); background: rgb(255 255 255 / 18%); color: #fff; }
+.tk-gbar--marca { height: 76px; }
+.tk-gbar__marca { display: flex; align-items: center; height: 52px; max-width: 64%; padding: 8px 16px; border-radius: 16px; background: #fff; box-shadow: 0 8px 22px rgb(126 42 37 / 22%); }
+.tk-gbar .tk-gbar__marca img { width: auto; max-width: 100%; height: 100%; object-fit: contain; filter: none; }
+.tk-gbar__by { display: inline-flex; align-items: center; gap: 6px; font: var(--t-caption); font-weight: 600; color: rgb(255 255 255 / 88%); }
+.tk-gbar .tk-gbar__by img { width: 44px; }
 
 .tk-ghead { padding: var(--s-4) var(--s-6) var(--s-8); text-align: center; }
 .tk-ghead .tk-avatar { margin: 0 auto var(--s-4); background: #fff; color: var(--brand-700); box-shadow: 0 0 0 6px rgb(255 255 255 / 28%), 0 14px 30px rgb(126 42 37 / 30%); }

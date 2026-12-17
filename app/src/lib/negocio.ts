@@ -31,6 +31,7 @@ export type Modulos = {
   propinas: boolean
   resenas_google: boolean
   platillos_pulsera: boolean
+  marca: boolean
 }
 
 export const MODULOS_INFO: { key: keyof Modulos; label: string; desc: string; soloRestaurante?: boolean }[] = [
@@ -39,11 +40,12 @@ export const MODULOS_INFO: { key: keyof Modulos; label: string; desc: string; so
   { key: 'propinas', label: 'Propinas', desc: 'El cliente puede dejar propina desde la liga del colaborador.' },
   { key: 'resenas_google', label: 'Reseñas de Google', desc: 'Invita a publicar en Google las reseñas de 4 y 5 estrellas.' },
   { key: 'platillos_pulsera', label: 'Platillos en la pulsera', desc: 'Muestra el menú para calificar platillos en la liga del colaborador.', soloRestaurante: true },
+  { key: 'marca', label: 'Liga con su marca', desc: 'La liga de pulseras y docks muestra el logo del negocio, by tak!.' },
 ]
 
 export function modulosPorDefecto(tipo?: string | null): Modulos {
   const t = etiquetasNegocio(tipo).tipo
-  return { docks: true, colaboradores: t !== 'tienda', propinas: false, resenas_google: true, platillos_pulsera: false }
+  return { docks: true, colaboradores: t !== 'tienda', propinas: false, resenas_google: true, platillos_pulsera: false, marca: false }
 }
 
 type ModulosGuardados = Partial<Modulos> | null | undefined
@@ -58,12 +60,13 @@ export function modulosDe(hotel: { modulos?: ModulosGuardados } | null | undefin
     propinas: legado ? false : (m.propinas ?? false),
     resenas_google: m.resenas_google ?? true,
     platillos_pulsera: m.platillos_pulsera ?? false,
+    marca: m.marca ?? false,
   }
 }
 
 // Nombre del plan según módulos activos (se muestra en admin; el precio se captura aparte)
 export function nombrePlan(m: Modulos) {
-  const partes = [m.docks && 'Docks', m.colaboradores && 'Pulseras', m.colaboradores && m.propinas && 'propinas'].filter(Boolean)
+  const partes = [m.docks && 'Docks', m.colaboradores && 'Pulseras', m.colaboradores && m.propinas && 'propinas', m.marca && 'Marca'].filter(Boolean)
   return partes.length ? partes.join(' + ') : 'Sin módulos'
 }
 
@@ -74,9 +77,10 @@ export const TIPOS_NEGOCIO: { value: TipoNegocio; label: string }[] = [
 ]
 
 // Lo que la liga pública necesita saber del negocio. Si la RPC aún no existe en la BD,
-// se queda en lo seguro: sin propinas, sin platillos en pulsera, Google como siempre.
-export type ModulosPublicos = Pick<Modulos, 'colaboradores' | 'propinas' | 'resenas_google' | 'platillos_pulsera'>
-export const MODULOS_PUBLICOS_SEGUROS: ModulosPublicos = { colaboradores: true, propinas: false, resenas_google: true, platillos_pulsera: false }
+// se queda en lo seguro: sin propinas, sin platillos en pulsera, sin marca, Google como siempre.
+// logo_url solo llega cuando la marca está prendida.
+export type ModulosPublicos = Pick<Modulos, 'colaboradores' | 'propinas' | 'resenas_google' | 'platillos_pulsera' | 'marca'> & { logo_url: string | null }
+export const MODULOS_PUBLICOS_SEGUROS: ModulosPublicos = { colaboradores: true, propinas: false, resenas_google: true, platillos_pulsera: false, marca: false, logo_url: null }
 
 export async function fetchModulosPublicos(hotelId: string): Promise<ModulosPublicos> {
   const { data, error } = await supabase.rpc('get_modulos_publicos', { p_hotel_id: hotelId })
