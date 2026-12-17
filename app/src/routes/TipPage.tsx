@@ -569,7 +569,7 @@ export function TipPage({ linkId }: Props) {
 
   const header = colaborador && (
     <>
-      <GuestBar logo={mods.logo_url} nombre={hotel?.nombre} tag={t.tag} />
+      <GuestBar logo={mods.logo_url} fondo={mods.color_fondo} acento={mods.color_acento} nombre={hotel?.nombre} tag={t.tag} />
       <header className="tk-ghead">
         <Avatar name={colaborador.nombre} src={colaborador.foto_url} size={96} />
         <div>

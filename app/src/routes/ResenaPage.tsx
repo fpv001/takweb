@@ -10,7 +10,7 @@ import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPub
 import { AgradecerGrupo } from '@/components/AgradecerGrupo'
 import { claveResenaDock, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
 import { PlatillosCalificar, faltanEstrellasPlatillos, type PlatilloElegido } from '@/components/PlatillosCalificar'
-import { fetchModulosPublicos } from '@/lib/negocio'
+import { fetchModulosPublicos, type ModulosPublicos } from '@/lib/negocio'
 
 // Dock (placa NFC en mesa, barra o recepción). Según su modo:
 //   resena    -> reseña del lugar (sin colaborador)
@@ -105,7 +105,7 @@ export function ResenaPage({ linkId }: Props) {
   const t = translations[lang]
 
   const [punto, setPunto] = useState<Punto | null>(null)
-  const [marcaLogo, setMarcaLogo] = useState<string | null>(null)
+  const [marca, setMarca] = useState<Pick<ModulosPublicos, 'logo_url' | 'color_fondo' | 'color_acento'> | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [starRating, setStarRating] = useState(0)
   const [texto, setTexto] = useState('')
@@ -147,7 +147,7 @@ export function ResenaPage({ linkId }: Props) {
     if (errorCarga || !data) { setNotFound(true); document.title = 'tak'; return }
     const mods = await fetchModulosPublicos((data as Punto).hotel_id)
     setConPropina(mods.colaboradores && mods.propinas)
-    setMarcaLogo(mods.logo_url)
+    setMarca(mods)
     // Funciones que tak! apagó para este negocio: sin Google el dock solo guarda la reseña; sin pulseras no hay equipo
     const p = { ...(data as Punto), google_place_id: mods.resenas_google ? (data as Punto).google_place_id : null }
     const lista = mods.colaboradores && (p.modo === 'agradecer' || p.modo === 'ambos') ? ((miembros as Miembro[] | null) ?? []) : []
@@ -281,7 +281,7 @@ export function ResenaPage({ linkId }: Props) {
 
   const header = (
     <>
-      <GuestBar logo={marcaLogo} nombre={punto.negocio_nombre} tag={t.tag} />
+      <GuestBar logo={marca?.logo_url} fondo={marca?.color_fondo} acento={marca?.color_acento} nombre={punto.negocio_nombre} tag={t.tag} />
       <header className="tk-ghead">
         <div>
           <p className="tk-ghead__hello">{t.hello}</p>
@@ -376,7 +376,7 @@ export function ResenaPage({ linkId }: Props) {
 
   if (grupo) return (
     <div className="tk-guest tk-guest--compact">
-      <GuestBar logo={marcaLogo} nombre={punto.negocio_nombre} tag={t.tag} />
+      <GuestBar logo={marca?.logo_url} fondo={marca?.color_fondo} acento={marca?.color_acento} nombre={punto.negocio_nombre} tag={t.tag} />
       <AgradecerGrupo
         dockLink={linkId}
         puntoId={punto.punto_id}

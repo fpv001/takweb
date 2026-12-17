@@ -24,7 +24,7 @@ import { TrendBars, KpiSpark } from '@/components/Stats'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-type Hotel = { id: string; nombre: string; tipo: string | null; stripe_api_key: string | null; google_place_id: string | null; created_at: string; modulos: Partial<Modulos> | null; precio_mensual: number | null; logo_url?: string | null }
+type Hotel = { id: string; nombre: string; tipo: string | null; stripe_api_key: string | null; google_place_id: string | null; created_at: string; modulos: Partial<Modulos> | null; precio_mensual: number | null; logo_url?: string | null; color_fondo?: string | null; color_acento?: string | null }
 type Dock = { id: string; hotel_id: string }
 type Colaborador = { id: string; nombre: string; puesto: string | null; hotel_id: string; activo: boolean; link_unico: string; created_at: string; foto_url: string | null; telefono: string | null; fecha_ingreso: string | null; notas: string | null }
 type Propina = { id: string; monto_total: number; estado: string; hotel_id: string; colaborador_id: string; created_at: string }
@@ -619,6 +619,31 @@ function LeadModal({ lead, onClose, onSave }: { lead: Lead; onClose: () => void;
 
 // ─── Hotel Modal ──────────────────────────────────────────────────────────────
 
+// Color de la liga con marca: null = el de tak!
+function ColorMarca({ label, value, onChange, opciones }: { label: string; value: string | null; onChange: (v: string | null) => void; opciones: [string, string][] }) {
+  const chip = (activo: boolean, onClick: () => void, color: string | null, texto: string) => (
+    <Btn small variant={activo ? 'primary' : 'secondary'} onClick={onClick}>
+      <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 999, marginRight: 6, verticalAlign: -2, background: color ?? 'var(--brand-500)', boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 15%)' }} />
+      {texto}
+    </Btn>
+  )
+  const propio = !!value && !opciones.some(([c]) => c === value)
+  return (
+    <div style={{ marginTop: 12 }}>
+      <span className="tk-field__label">{label}</span>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+        {chip(!value, () => onChange(null), null, 'tak!')}
+        {opciones.map(([c, n]) => <span key={c}>{chip(value === c, () => onChange(c), c, n)}</span>)}
+        <label className={`tk-btn tk-btn--sm tk-btn--${propio ? 'primary' : 'secondary'}`} style={{ cursor: 'pointer' }}>
+          <input type="color" value={value ?? '#f57c73'} onChange={e => onChange(e.target.value)}
+            style={{ width: 18, height: 18, padding: 0, border: 0, background: 'none', marginRight: 6, cursor: 'pointer' }} />
+          {propio ? value : 'Otro'}
+        </label>
+      </div>
+    </div>
+  )
+}
+
 function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: () => void; onSave: () => void }) {
   const [nombre, setNombre] = useState(hotel?.nombre ?? '')
   const [stripe, setStripe] = useState(hotel?.stripe_api_key ?? '')
@@ -632,6 +657,8 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoQuitado, setLogoQuitado] = useState(false)
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  const [colorFondo, setColorFondo] = useState<string | null>(hotel?.color_fondo ?? null)
+  const [colorAcento, setColorAcento] = useState<string | null>(hotel?.color_acento ?? null)
   const logoRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -682,6 +709,10 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
           if (errorLogo) throw new Error(errorLogo.message)
         } catch (e: any) { setError('El negocio se guardó, pero el logo no: ' + e.message); return }
       }
+      if (hotelId && (colorFondo !== (hotel?.color_fondo ?? null) || colorAcento !== (hotel?.color_acento ?? null))) {
+        const { error: errorColores } = await supabase.from('hotels').update({ color_fondo: colorFondo, color_acento: colorAcento }).eq('id', hotelId)
+        if (errorColores) { setError('El negocio se guardó, pero los colores no (¿falta la migración 2026-12-17_colores_liga.sql?): ' + errorColores.message); return }
+      }
       onSave()
     } catch (e: any) { setError(e.message) } finally { setSaving(false) }
   }
@@ -715,14 +746,17 @@ function HotelModal({ hotel, onClose, onSave }: { hotel: Hotel | null; onClose: 
         </div>
         {modulos.marca && (
           <div style={{ marginTop: 12 }}>
-            <div className="tk-guest" style={{ minHeight: 0, borderRadius: 16, marginBottom: 8 }}>
-              <GuestBar logo={logoActual} nombre={nombre} tag="Así se ve la liga" />
+            <div className="tk-guest tk-guest--preview" style={{ minHeight: 0, borderRadius: 16, marginBottom: 8, paddingBottom: 12 }}>
+              <GuestBar logo={logoActual} fondo={colorFondo} acento={colorAcento} nombre={nombre} tag="Así se ve la liga" />
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <Btn small variant="secondary" icon="camera" onClick={() => logoRef.current?.click()}>{logoActual ? 'Cambiar logo' : 'Subir logo'}</Btn>
               {logoActual && <Btn small variant="text" icon="trash" onClick={() => { setLogoFile(null); setLogoQuitado(true); if (logoRef.current) logoRef.current.value = '' }}>Quitar</Btn>}
             </div>
             <span className="tk-field__hint">PNG con fondo transparente, horizontal de preferencia. Sin logo, la liga se ve con el de tak!.</span>
+            <ColorMarca label="Fondo de la liga" value={colorFondo} onChange={setColorFondo}
+              opciones={[['#ffffff', 'Blanco'], ['#f7f1e8', 'Crema'], ['#141414', 'Negro']]} />
+            <ColorMarca label="Botones y estrellas" value={colorAcento} onChange={setColorAcento} opciones={[]} />
             <input ref={logoRef} type="file" accept="image/png,image/webp" style={{ display: 'none' }}
               onChange={e => { const f = e.target.files?.[0]; if (f) { setLogoFile(f); setLogoQuitado(false) } }} />
           </div>

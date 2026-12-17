@@ -645,12 +645,12 @@ body:has(.tk-auth) { background: var(--brand-500); }
 
 /* ── Liga del colaborador (huésped): fondo coral, hoja blanca con las acciones ── */
 /* Mismo coral que el encabezado: al jalar para actualizar no se ve otra capa detrás */
-body:has(.tk-guest) { background: var(--brand-500); }
-@media (min-width: 520px) { body:has(.tk-guest) { background: var(--brand-600); } }
+body:has(.tk-guest:not(.tk-guest--preview)) { background: var(--guest-bg, var(--brand-500)); }
+@media (min-width: 520px) { body:has(.tk-guest:not(.tk-guest--preview)) { background: var(--guest-bg, var(--brand-600)); } }
 .tk-guest {
   position: relative; isolation: isolate; overflow: hidden;
   min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; max-width: 480px; margin: 0 auto;
-  background: radial-gradient(90% 50% at 50% 12%, rgb(255 255 255 / 12%) 0%, rgb(255 255 255 / 0%) 70%), var(--brand-500);
+  background: var(--guest-bg, radial-gradient(90% 50% at 50% 12%, rgb(255 255 255 / 12%) 0%, rgb(255 255 255 / 0%) 70%), var(--brand-500));
   color: #fff;
 }
 @media (min-width: 520px) { .tk-guest { box-shadow: 0 0 0 1px rgb(126 42 37 / 20%), 0 30px 80px rgb(74 29 26 / 30%); } }
@@ -658,11 +658,38 @@ body:has(.tk-guest) { background: var(--brand-500); }
 .tk-gbar { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 var(--s-6); }
 .tk-gbar img { width: 68px; filter: drop-shadow(0 3px 6px rgb(126 42 37 / 22%)); }
 .tk-gbar__tag { font: var(--t-caption); font-weight: 700; letter-spacing: .02em; padding: 6px 12px; border-radius: var(--r-full); background: rgb(255 255 255 / 18%); color: #fff; }
-.tk-gbar--marca { height: 76px; }
-.tk-gbar__marca { display: flex; align-items: center; height: 52px; max-width: 64%; padding: 8px 16px; border-radius: 16px; background: #fff; box-shadow: 0 8px 22px rgb(126 42 37 / 22%); }
-.tk-gbar .tk-gbar__marca img { width: auto; max-width: 100%; height: 100%; object-fit: contain; filter: none; }
+.tk-gbar--marca { flex-direction: column; justify-content: flex-start; gap: var(--s-3); height: auto; padding: var(--s-6) var(--s-6) var(--s-2); }
+.tk-gbar__marca { display: flex; align-items: center; justify-content: center; width: min(100%, 340px); padding: 14px 16px; border-radius: 24px; background: #fff; box-shadow: 0 14px 34px rgb(126 42 37 / 24%); }
+.tk-gbar .tk-gbar__marca img { width: 100%; height: auto; max-height: 150px; object-fit: contain; filter: none; }
 .tk-gbar__by { display: inline-flex; align-items: center; gap: 6px; font: var(--t-caption); font-weight: 600; color: rgb(255 255 255 / 88%); }
-.tk-gbar .tk-gbar__by img { width: 44px; }
+.tk-gbar .tk-gbar__by img { width: 40px; }
+.tk-guest--compact .tk-gbar__marca { width: min(100%, 280px); }
+.tk-guest--compact .tk-gbar .tk-gbar__marca img { max-height: 110px; }
+.tk-gbar__tak { display: block; width: 68px; height: auto; color: var(--brand-500); }
+.tk-gbar__by .tk-gbar__tak { width: 40px; }
+
+/* Colores del negocio (liga con su marca): el acento reemplaza el coral de tak! dentro de la liga */
+body[data-guest-acento] .tk-guest {
+  --brand-500: var(--guest-acento);
+  --brand-600: color-mix(in srgb, var(--guest-acento) 86%, black);
+  --brand-700: color-mix(in srgb, var(--guest-acento) 70%, black);
+  --brand-800: color-mix(in srgb, var(--guest-acento) 55%, black);
+  --brand-300: color-mix(in srgb, var(--guest-acento) 55%, white);
+  --brand-100: color-mix(in srgb, var(--guest-acento) 16%, white);
+  --brand-50: color-mix(in srgb, var(--guest-acento) 7%, white);
+}
+/* Fondo claro: textos oscuros y sin la placa blanca detrás del logo */
+body[data-guest-tono="claro"] .tk-guest { color: var(--text); }
+body[data-guest-tono="claro"] .tk-gbar__by,
+body[data-guest-tono="claro"] .tk-ghead__hello,
+body[data-guest-tono="claro"] .tk-guest--compact .tk-ghead__meta { color: var(--text-muted); }
+body[data-guest-tono="claro"] .tk-ghead__name { text-shadow: none; }
+body[data-guest-tono="claro"] .tk-ghead__meta,
+body[data-guest-tono="claro"] .tk-gbar__tag { background: rgb(0 0 0 / 5%); color: var(--text); }
+body[data-guest-tono="claro"] .tk-guest--compact .tk-ghead__meta { background: none; }
+body[data-guest-tono="claro"] .tk-ghead .tk-avatar { box-shadow: 0 0 0 6px var(--brand-50), 0 10px 24px rgb(0 0 0 / 10%); }
+body[data-guest-tono="claro"] .tk-gbar__marca { background: none; box-shadow: none; padding: 0; }
+body[data-guest-tono="claro"] .tk-gcard { box-shadow: 0 -1px 0 var(--border), 0 -12px 40px rgb(0 0 0 / 6%); }
 
 .tk-ghead { padding: var(--s-4) var(--s-6) var(--s-8); text-align: center; }
 .tk-ghead .tk-avatar { margin: 0 auto var(--s-4); background: #fff; color: var(--brand-700); box-shadow: 0 0 0 6px rgb(255 255 255 / 28%), 0 14px 30px rgb(126 42 37 / 30%); }

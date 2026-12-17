@@ -78,9 +78,9 @@ export const TIPOS_NEGOCIO: { value: TipoNegocio; label: string }[] = [
 
 // Lo que la liga pública necesita saber del negocio. Si la RPC aún no existe en la BD,
 // se queda en lo seguro: sin propinas, sin platillos en pulsera, sin marca, Google como siempre.
-// logo_url solo llega cuando la marca está prendida.
-export type ModulosPublicos = Pick<Modulos, 'colaboradores' | 'propinas' | 'resenas_google' | 'platillos_pulsera' | 'marca'> & { logo_url: string | null }
-export const MODULOS_PUBLICOS_SEGUROS: ModulosPublicos = { colaboradores: true, propinas: false, resenas_google: true, platillos_pulsera: false, marca: false, logo_url: null }
+// logo_url y colores solo llegan cuando la marca está prendida.
+export type ModulosPublicos = Pick<Modulos, 'colaboradores' | 'propinas' | 'resenas_google' | 'platillos_pulsera' | 'marca'> & { logo_url: string | null; color_fondo: string | null; color_acento: string | null }
+export const MODULOS_PUBLICOS_SEGUROS: ModulosPublicos = { colaboradores: true, propinas: false, resenas_google: true, platillos_pulsera: false, marca: false, logo_url: null, color_fondo: null, color_acento: null }
 
 export async function fetchModulosPublicos(hotelId: string): Promise<ModulosPublicos> {
   const { data, error } = await supabase.rpc('get_modulos_publicos', { p_hotel_id: hotelId })
@@ -92,4 +92,11 @@ export async function fetchModulosPublicos(hotelId: string): Promise<ModulosPubl
 export async function migracionModulosPendiente() {
   const { error } = await supabase.rpc('get_modulos_publicos', { p_hotel_id: '00000000-0000-0000-0000-000000000000' })
   return !!error
+}
+
+// true si el color es claro: la liga pasa a texto oscuro para que se lea
+export function colorClaro(hex: string) {
+  const n = parseInt(hex.slice(1), 16)
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45
 }
