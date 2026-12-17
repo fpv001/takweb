@@ -7,6 +7,7 @@ import { Icon, type IconName } from '@/components/Icon'
 import { GuestBar } from '@/components/GuestBar'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { PlatillosCalificar, faltanEstrellasPlatillos, mensajeFaltanEstrellas, type PlatilloElegido } from '@/components/PlatillosCalificar'
+import { claveResenaColaborador, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
 import { fetchModulosPublicos, MODULOS_PUBLICOS_SEGUROS, type ModulosPublicos } from '@/lib/negocio'
 
 const SUGGESTED_AMOUNTS = [50, 100, 200]
@@ -210,6 +211,8 @@ export function TipPage({ linkId }: Props) {
   const [elegidos, setElegidos] = useState<PlatilloElegido[]>([])
   const [errorPlatillos, setErrorPlatillos] = useState('')
   const [platillosGuardados, setPlatillosGuardados] = useState(0)
+  // Si Supabase rechaza el guardado se avisa aquí con el motivo, en vez de dar las gracias en falso
+  const [errorGuardar, setErrorGuardar] = useState('')
   const platillosEnviadosRef = useRef(false)
   // Guarda la reseña en cuanto se toca Google; los pasos siguientes esperan esta promesa y la actualizan
   const pendingSaveRef = useRef<Promise<string | null> | null>(null)
@@ -316,14 +319,28 @@ export function TipPage({ linkId }: Props) {
     }
   }
 
-  // Las calificaciones de platillos se ligan a la reseña de esta persona en el dock; una sola vez
-  async function guardarPlatillos(resenaId: string | null) {
-    if (!resenaId || !elegidos.length || platillosEnviadosRef.current) return
+  // Los platillos van directo al negocio, aparte de la reseña del colaborador: si una falla, la otra se guarda igual. Una sola vez.
+  async function guardarPlatillos() {
+    if (!elegidos.length || platillosEnviadosRef.current) return
     platillosEnviadosRef.current = true
     const viaDock = !!(dockLink && puntoId)
-    const error = await enviarCalificacionesPlatillos(viaDock ? dockLink! : linkId, resenaId, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })), !viaDock)
-    if (error) { console.error('Error guardando calificaciones de platillos:', error); platillosEnviadosRef.current = false }
-    else setPlatillosGuardados(elegidos.length)
+    const error = await enviarCalificacionesPlatillos(viaDock ? dockLink! : linkId, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })), viaDock)
+    if (error) { console.error('Error guardando calificaciones de platillos:', error); platillosEnviadosRef.current = false; throw error }
+    setPlatillosGuardados(elegidos.length)
+  }
+
+  function avisarError(err: unknown) {
+    const detalle = (err as { message?: string } | null)?.message
+    setErrorGuardar((lang === 'es' ? 'No pudimos guardar tu reseña. Intenta de nuevo.' : "We couldn't save your review. Please try again.") + (detalle ? ` (${detalle})` : ''))
+  }
+
+  // Una reseña por hora desde este teléfono. No aplica si es la misma reseña de esta visita (se actualiza).
+  function esperaPorHora() {
+    if (pendingReviewId || !colaborador) return false
+    const minutos = minutosParaResenar(claveResenaColaborador(linkId))
+    if (!minutos) return false
+    setErrorGuardar(mensajeEspera(minutos, lang, colaborador.nombre.split(' ')[0]))
+    return true
   }
 
   function platillosIncompletos() {
@@ -335,7 +352,7 @@ export function TipPage({ linkId }: Props) {
   // Abre Google en el mismo gesto del usuario y guarda la reseña sin bloquear
   function handleOpenGoogleReviews() {
     if (!googleActivo || !hotel?.google_place_id || !colaborador || starRating < 4 || googleDone) return
-    if (platillosIncompletos()) return
+    if (platillosIncompletos() || esperaPorHora()) return
     const texto = reviewText.trim()
     if (texto) copyToClipboard(texto)
     window.open(googleReviewUrl(hotel.google_place_id), '_blank', 'noopener')
@@ -348,6 +365,8 @@ export function TipPage({ linkId }: Props) {
     localStorage.setItem(`tak_google_${hotel.id}`, Date.now().toString())
     localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
 
+    // Si fallan, se reintentan al tocar "Enviar reseña"
+    guardarPlatillos().catch(() => {})
     pendingSaveRef.current = (async () => {
       try {
         // Sin .select(): el huésped anónimo no puede leer resenas, así que el id se genera aquí
@@ -365,8 +384,8 @@ export function TipPage({ linkId }: Props) {
           })
         if (error) throw error
         setPendingReviewId(id)
+        marcarResena(claveResenaColaborador(linkId))
         guardarFlow(linkId, { reviewId: id, estrellas, texto })
-        await guardarPlatillos(id)
         return id
       } catch (err) {
         console.error('Error saving review:', err)
@@ -402,40 +421,59 @@ export function TipPage({ linkId }: Props) {
     return id
   }
 
+  // Guarda platillos y reseña por separado. Al reintentar no se duplica nada: los platillos ya enviados
+  // se saltan y la reseña ya guardada se actualiza (pendingReviewId).
+  async function guardarTodo(): Promise<unknown> {
+    let fallo: unknown = null
+    try { await guardarPlatillos() } catch (err) { fallo = err }
+    try {
+      setPendingReviewId(await persistReview())
+      marcarResena(claveResenaColaborador(linkId))
+    } catch (err) {
+      console.error('Error saving review:', err)
+      fallo = err
+    }
+    return fallo
+  }
+
   async function handleReviewWithoutTip() {
     if (!colaborador || starRating === 0) return
     if (platillosIncompletos()) return
+    setErrorGuardar('')
+    if (esperaPorHora()) return
     setLoading(true)
-    try {
-      await guardarPlatillos(await persistReview())
-    } catch (err) {
-      console.error('Error saving review:', err)
-    } finally {
-      borrarFlow(linkId)
-      localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
-      setSuccessMessage(lang === 'es' ? '¡Gracias por tu reseña!' : 'Thank you for your review!')
-      setSuccessType('review')
-      setStep('success')
+    setErrorGuardar('')
+    const fallo = await guardarTodo()
+    if (fallo) {
+      avisarError(fallo)
       setLoading(false)
+      return
     }
+    borrarFlow(linkId)
+    localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
+    setSuccessMessage(lang === 'es' ? '¡Gracias por tu reseña!' : 'Thank you for your review!')
+    setSuccessType('review')
+    setStep('success')
+    setLoading(false)
   }
 
   async function handleReviewWithTip() {
     if (!colaborador || starRating === 0) return
     if (platillosIncompletos()) return
+    setErrorGuardar('')
+    if (esperaPorHora()) return
     setLoading(true)
-    try {
-      const reviewId = await persistReview()
-      await guardarPlatillos(reviewId)
-      setPendingReviewId(reviewId)
-      setCameFromReview(true)
-    } catch (err) {
-      console.error('Error saving review:', err)
-    } finally {
-      localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
-      setStep('tip')
+    setErrorGuardar('')
+    const fallo = await guardarTodo()
+    if (fallo) {
+      avisarError(fallo)
       setLoading(false)
+      return
     }
+    setCameFromReview(true)
+    localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
+    setStep('tip')
+    setLoading(false)
   }
 
 
@@ -482,25 +520,31 @@ export function TipPage({ linkId }: Props) {
 
   async function handleCommentSubmit() {
     if (!colaborador || !commentText.trim()) return
+    setErrorGuardar('')
+    if (esperaPorHora()) return
     setLoading(true)
-    try {
-      await supabase.from('resenas').insert({
-        colaborador_id: colaborador.id,
-        hotel_id: colaborador.hotel_id,
-        estrellas: null,
-        comentario: commentText.trim(),
-        publica: false,
-        ...origen,
-      })
-    } catch (err) {
-      console.error('Error saving comment:', err)
-    } finally {
-      localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
-      setSuccessMessage((t.successComment as (name: string) => string)(colaborador.nombre))
-      setSuccessType('comment')
-      setStep('success')
+    setErrorGuardar('')
+    // supabase-js no lanza excepción: el rechazo llega en error
+    const { error } = await supabase.from('resenas').insert({
+      colaborador_id: colaborador.id,
+      hotel_id: colaborador.hotel_id,
+      estrellas: null,
+      comentario: commentText.trim(),
+      publica: false,
+      ...origen,
+    })
+    if (error) {
+      console.error('Error saving comment:', error)
+      avisarError(error)
       setLoading(false)
+      return
     }
+    marcarResena(claveResenaColaborador(linkId))
+    localStorage.setItem(`tak_visited_${linkId}`, Date.now().toString())
+    setSuccessMessage((t.successComment as (name: string) => string)(colaborador.nombre))
+    setSuccessType('comment')
+    setStep('success')
+    setLoading(false)
   }
 
   function goBack() {
@@ -652,6 +696,7 @@ export function TipPage({ linkId }: Props) {
               subtitulo={t.dishesSub}
               onChange={v => { setErrorPlatillos(''); setElegidos(v) }} />
             {errorPlatillos && <Alert>{errorPlatillos}</Alert>}
+            {errorGuardar && <Alert>{errorGuardar}</Alert>}
             {copiedNotice && <Alert tone="success">{t.googleCopied}</Alert>}
 
             <div className="tk-gactions">
@@ -735,6 +780,7 @@ export function TipPage({ linkId }: Props) {
               ))}
             </div>
 
+            {errorGuardar && <Alert>{errorGuardar}</Alert>}
             <div className="tk-paybar">
               <Btn onClick={handleTipSubmit} disabled={!displayAmount || loading} loading={loading} block>
                 {loading ? t.processing : displayAmount ? (t.payBtn as (amt: number) => string)(displayAmount) : t.payBtnSelect}
@@ -755,6 +801,7 @@ export function TipPage({ linkId }: Props) {
               <span className="tk-sr">{(t.commentTitle as (name: string) => string)(colaborador.nombre)}</span>
               <textarea className="tk-textarea" placeholder={t.commentPlaceholder} value={commentText} onChange={e => setCommentText(e.target.value)} rows={5} />
             </label>
+            {errorGuardar && <Alert>{errorGuardar}</Alert>}
             <Btn icon={loading ? undefined : 'message'} onClick={handleCommentSubmit} disabled={!commentText.trim() || loading} loading={loading} block>
               {loading ? t.processing : t.continueBtn}
             </Btn>

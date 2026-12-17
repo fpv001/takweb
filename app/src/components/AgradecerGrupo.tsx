@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { detectLang, formatMXN } from '@/lib/utils'
 import { enviarCalificacionesPlatillos, type PlatilloPublico } from '@/lib/platillos'
+import { claveResenaColaborador, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
 import { Alert, Avatar, Btn } from '@/components/UI'
 import { Icon } from '@/components/Icon'
 import { PlatillosCalificar, faltanEstrellasPlatillos, mensajeFaltanEstrellas, type PlatilloElegido } from '@/components/PlatillosCalificar'
@@ -105,6 +106,8 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
   const [otro, setOtro] = useState('')
   const [modo, setModo] = useState<'dividir' | 'cada'>('dividir')
   const [saving, setSaving] = useState(false)
+  // Si las reseñas fallan y se reintenta, los platillos ya enviados no se repiten
+  const platillosEnviados = useRef(0)
   const [error, setError] = useState('')
   const [done, setDone] = useState<{ platillos: number; aviso: string } | null>(null)
 
@@ -133,9 +136,23 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
       return
     }
     if (faltanEstrellasPlatillos(elegidos)) { setError(mensajeFaltanEstrellas()); return }
+    // Una reseña por hora por persona desde este teléfono
+    for (const p of personas) {
+      if (!(estrellas[p.id] ?? 0) && !comentario.trim()) continue
+      const minutos = minutosParaResenar(claveResenaColaborador(p.link_unico))
+      if (minutos) { setError(mensajeEspera(minutos, detectLang(), primerNombre(p.nombre))); return }
+    }
     setSaving(true)
     setError('')
     try {
+      // 0. Platillos aparte: van directo al negocio, no a las personas; si fallan no detienen las reseñas
+      let platillosOk = platillosEnviados.current
+      if (elegidos.length && !platillosOk) {
+        const errP = await enviarCalificacionesPlatillos(dockLink, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })), true)
+        if (errP) console.error('Error guardando calificaciones de platillos:', errP)
+        else platillosOk = platillosEnviados.current = elegidos.length
+      }
+
       // 1. Una reseña por persona calificada (o con comentario)
       const texto = comentario.trim() || null
       const resenas: Record<string, string> = {}
@@ -148,16 +165,8 @@ export function AgradecerGrupo({ dockLink, puntoId, miembros, platillos, conLuga
           hotel_id: p.hotel_id, colaborador_id: p.id, punto_id: puntoId,
         })
         if (err) throw err
+        marcarResena(claveResenaColaborador(p.link_unico))
         resenas[p.id] = id
-      }
-
-      // 2. Platillos: van con la primera reseña del dock
-      let platillosOk = 0
-      const primera = Object.values(resenas)[0]
-      if (primera && elegidos.length) {
-        const errP = await enviarCalificacionesPlatillos(dockLink, primera, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })))
-        if (errP) console.error('Error guardando calificaciones de platillos:', errP)
-        else platillosOk = elegidos.length
       }
 
       // 3. Propina: una por persona con su parte, ligada a su reseña

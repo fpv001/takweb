@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { detectLang } from '@/lib/utils'
 import { copiarTexto, googleReviewUrl } from '@/lib/googlePlace'
@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon'
 import { GuestBar } from '@/components/GuestBar'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { AgradecerGrupo } from '@/components/AgradecerGrupo'
+import { claveResenaDock, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
 import { PlatillosCalificar, faltanEstrellasPlatillos, type PlatilloElegido } from '@/components/PlatillosCalificar'
 import { fetchModulosPublicos } from '@/lib/negocio'
 
@@ -116,6 +117,7 @@ export function ResenaPage({ linkId }: Props) {
   // Orden de selección = orden en que se muestran para calificar
   const [elegidos, setElegidos] = useState<PlatilloElegido[]>([])
   const [platillosGuardados, setPlatillosGuardados] = useState(0)
+  const platillosEnviados = useRef(false)
   const [equipo, setEquipo] = useState<Miembro[]>([])
   const [conPropina, setConPropina] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -185,6 +187,13 @@ export function ResenaPage({ linkId }: Props) {
 
   async function guardar(publica: boolean): Promise<boolean> {
     if (!punto) return false
+    // Platillos primero y aparte: van directo al negocio aunque la reseña del lugar falle. Una sola vez.
+    if (elegidos.length && !platillosEnviados.current) {
+      platillosEnviados.current = true
+      const errorPlatillos = await enviarCalificacionesPlatillos(linkId, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })), true)
+      if (errorPlatillos) { console.error('Error guardando calificaciones de platillos:', errorPlatillos); platillosEnviados.current = false }
+      else setPlatillosGuardados(elegidos.length)
+    }
     // Sin .select(): el huésped anónimo no tiene permiso de lectura sobre resenas; el id se genera aquí
     const resenaId = crypto.randomUUID()
     const { error: errorInsert } = await supabase.from('resenas').insert({
@@ -201,18 +210,21 @@ export function ResenaPage({ linkId }: Props) {
       setError(t.saveError)
       return false
     }
-    // La reseña general ya quedó guardada; si fallan los platillos no se repite el envío
-    if (elegidos.length) {
-      const errorPlatillos = await enviarCalificacionesPlatillos(linkId, resenaId, elegidos.map(e => ({ platillo_id: e.id, estrellas: e.estrellas, comentario: e.comentario })))
-      if (errorPlatillos) console.error('Error guardando calificaciones de platillos:', errorPlatillos)
-      else setPlatillosGuardados(elegidos.length)
-    }
+    marcarResena(claveResenaDock(linkId))
     return true
+  }
+
+  // Una reseña por hora desde este teléfono en este dock
+  function esperaPorHora() {
+    const minutos = minutosParaResenar(claveResenaDock(linkId))
+    if (minutos) setError(mensajeEspera(minutos, detectLang()))
+    return minutos > 0
   }
 
   async function handleEnviar() {
     if (!punto || starRating === 0 || saving) return
     if (faltanEstrellas) { setError(t.dishMissing); return }
+    if (esperaPorHora()) return
     setSaving(true)
     setError('')
     const ok = await guardar(false)
@@ -224,6 +236,7 @@ export function ResenaPage({ linkId }: Props) {
   function handlePublicarGoogle() {
     if (!punto?.google_place_id || starRating < 4 || saving) return
     if (faltanEstrellas) { setError(t.dishMissing); return }
+    if (esperaPorHora()) return
     const value = texto.trim()
     if (value) copiarTexto(value)
     window.open(googleReviewUrl(punto.google_place_id), '_blank', 'noopener')

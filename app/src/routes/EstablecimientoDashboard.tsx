@@ -14,6 +14,7 @@ import { etiquetasNegocio, bienvenidaNegocio, modulosDe, type Modulos } from '@/
 import { TIP_BASE_URL, RESENA_BASE_URL, insertarColaborador, insertarConLink, linkColaborador } from '@/lib/slug'
 import { EquiposPanel } from '@/components/EquiposPanel'
 import { PlatillosPanel } from '@/components/PlatillosPanel'
+import { ResenasPlatillos } from '@/components/ResenasPlatillos'
 import { SucursalesPanel, type Sucursal, type SucursalStats } from '@/components/SucursalesPanel'
 import { ColaboradorDashboard } from '@/routes/ColaboradorDashboard'
 import { ExpedienteModal, ColaboradorAvatar, type ColaboradorCompleto } from '@/components/ExpedienteModal'
@@ -21,7 +22,7 @@ import { Toast } from '@/components/UI'
 import {
   AppLayout, SubpageLayout, PageContent, PageHeader, SectionHeader, Card, KpiRow, KpiCard,
   Table, Tr, Td, StatusBadge, Badge, ActiveBadge, Btn, IconBtn, Modal, ModalActions, FormField, Input, Select, Spinner,
-  Avatar, Alert, EmptyState, LiveIndicator, Stars,
+  Avatar, Alert, EmptyState, LiveIndicator, Stars, Tabs,
 } from '@/components/UI'
 import { Icon } from '@/components/Icon'
 import { TrendBars, RatingBreakdown, KpiSpark, TopRings } from '@/components/Stats'
@@ -39,6 +40,7 @@ const MODOS_DOCK: { value: ModoDock; label: string; desc: string }[] = [
   { value: 'ambos', label: 'Ambos', desc: 'La ventana del equipo y, abajo, “Prefiero calificar el lugar” para dejar la reseña del negocio.' },
 ]
 type Tab = 'resumen' | 'equipo' | 'propinas' | 'resenas' | 'sucursales' | 'docks' | 'platillos' | 'equipos' | 'leaderboard' | 'accesos' | 'configuracion'
+type VistaResenas = 'colaboradores' | 'platillos'
 type FiltroEstrellas = 'todas' | '5' | '4' | 'bajas'
 type FiltroComentario = 'todas' | 'mensaje' | 'calificacion' | 'bajas' | 'altas'
 
@@ -77,12 +79,13 @@ const NAV = [
 
 type Props = { hotelId: string; onBack?: () => void }
 
-export function HotelDashboard({ hotelId, onBack }: Props) {
+export function EstablecimientoDashboard({ hotelId, onBack }: Props) {
   const [tab, setTab] = useStickyState<Tab>(`tak:negocio:${hotelId}:tab`, 'resumen')
   const [hotel, setHotel] = useState<Hotel | null>(null)
   const [colaboradores, setColaboradores] = useState<Colaborador[]>([])
   const [propinas, setPropinas] = useState<Propina[]>([])
   const [resenas, setResenas] = useState<Resena[]>([])
+  const [hayPlatillos, setHayPlatillos] = useState(false)
   const [loading, setLoading] = useState(true)
   const [colModal, setColModal] = useState<Colaborador | 'new' | null>(null)
   // Rol de quien usa el panel: el gerente, o el admin de tak! que entró a este negocio
@@ -104,6 +107,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
   const [filtroComent, setFiltroComent] = useState<FiltroComentario>('todas')
   const [visibleCalif, setVisibleCalif] = useState(PAGE_SIZE)
   const [visibleComent, setVisibleComent] = useState(PAGE_SIZE)
+  const [vistaResenas, setVistaResenas] = useStickyState<VistaResenas>(`tak:negocio:${hotelId}:resenas`, 'colaboradores')
 
   function resetPaginas() {
     setVisibleCalif(PAGE_SIZE)
@@ -132,13 +136,15 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
 
   // loading arranca en true: solo la primera carga muestra esqueleto, las recargas en vivo son silenciosas
   async function loadAll() {
-    const [{ data: h }, { data: cols }, { data: props }, { data: dk }, { data: suc }] = await Promise.all([
+    const [{ data: h }, { data: cols }, { data: props }, { data: dk }, { data: suc }, { count: nPlatillos }] = await Promise.all([
       supabase.from('hotels').select('*').eq('id', hotelId).single(),
       supabase.from('colaboradores').select('*').eq('hotel_id', hotelId).order('nombre'),
       supabase.from('propinas').select('*').eq('hotel_id', hotelId).order('created_at', { ascending: false }),
       supabase.from('puntos_resena').select('*').eq('hotel_id', hotelId).order('created_at'),
       supabase.from('sucursales').select('*').eq('hotel_id', hotelId).order('created_at'),
+      supabase.from('platillos').select('id', { count: 'exact', head: true }).eq('hotel_id', hotelId),
     ])
+    setHayPlatillos((nPlatillos ?? 0) > 0)
     setSucursales((suc as Sucursal[]) ?? [])
     const hotelData = h as Hotel
     setHotel(hotelData)
@@ -258,6 +264,9 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
   const previewPlaceId = limpiarPlaceId(googlePlaceId)
   const et = etiquetasNegocio(hotel?.tipo)
   const mods = modulosDe(hotel)
+  // Platillos (menú y sus reseñas): restaurantes y cualquier negocio que ya tenga platillos; la vista se recuerda por negocio
+  const conPlatillos = et.tipo === 'restaurante' || hayPlatillos
+  const verPlatillos = conPlatillos && vistaResenas === 'platillos'
   // Pestañas según las funciones que tak! tiene activas para este negocio
   const SOLO_COLABORADORES: Tab[] = ['equipo', 'leaderboard']
   const SOLO_PROPINAS: Tab[] = ['propinas', 'equipos']
@@ -266,7 +275,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
   const esAtlas = perfil?.rol === 'atlas_admin'
   const navItems = NAV.filter(n => (mods.colaboradores || !SOLO_COLABORADORES.includes(n.id as Tab))
     && (conPropinas || !SOLO_PROPINAS.includes(n.id as Tab))
-    && (n.id !== 'platillos' || et.tipo === 'restaurante')
+    && (n.id !== 'platillos' || conPlatillos)
     && (n.id !== 'docks' || mods.docks)
     // Accesos: el gerente administra los de sus colaboradores (requiere el módulo); tak! siempre (crea gerentes)
     && (n.id !== 'accesos' || esAtlas || mods.colaboradores))
@@ -421,7 +430,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
               <div style={{ marginTop: 32 }}>
                 <SectionHeader title="Actividad reciente" subtitle="Las 10 propinas más recientes" />
                 {propinas.length === 0 ? (
-                  <EmptyState icon="tip" title="Aún no hay propinas registradas" text="Cuando un huésped toque una pulsera tak! y deje propina, aparecerá aquí al instante." />
+                  <EmptyState icon="tip" title="Aún no hay propinas registradas" text="Cuando alguien toque una pulsera tak! y deje propina, aparecerá aquí al instante." />
                 ) : (
                   <Table headers={['Colaborador', 'Monto', 'Estado', 'Hace']} numCols={[1]}>
                     {propinas.slice(0, 10).map(p => {
@@ -535,8 +544,8 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
             <>
               <PageHeader
                 title="Reseñas"
-                subtitle="Lo que opinan los huéspedes de tu equipo"
-                action={
+                subtitle={verPlatillos ? `Lo que opinan tus ${et.clientes} de cada platillo` : `Lo que opinan tus ${et.clientes} de tu equipo`}
+                action={verPlatillos ? undefined :
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <select className="tk-select" aria-label="Filtrar por origen" value={filtroOrigen} onChange={e => { setFiltroOrigen(e.target.value); resetPaginas() }}>
                       <option value="todos">Todo el origen</option>
@@ -551,6 +560,19 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
                   </div>
                 }
               />
+              {conPlatillos && (
+                <Tabs
+                  items={[
+                    { id: 'colaboradores', label: mods.colaboradores ? 'Colaboradores' : 'Generales', icon: 'users' },
+                    { id: 'platillos', label: 'Platillos', icon: 'camera' },
+                  ]}
+                  active={vistaResenas}
+                  onChange={id => setVistaResenas(id as VistaResenas)}
+                />
+              )}
+              {verPlatillos ? (
+                <ResenasPlatillos hotelId={hotelId} />
+              ) : (<>
               <KpiRow>
                 <KpiCard featured label="Calificación promedio" value={califTab > 0 ? califTab.toFixed(1) : '—'} sub="de 5 estrellas" icon="star" />
                 <KpiCard label="Calificaciones" value={String(conEstrellasTab.length)} sub="con estrellas" icon="history" />
@@ -560,7 +582,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
               <div style={{ marginTop: 32 }}>
                 <Card title="Calificaciones" meta={`${califFiltradas.length} ${califFiltradas.length === 1 ? 'calificación' : 'calificaciones'}`}>
                   {conEstrellasTab.length === 0 ? (
-                    <EmptyState inline icon="star" title="Aún no hay calificaciones" text="Aparecerán aquí en cuanto los huéspedes califiquen con estrellas." />
+                    <EmptyState inline icon="star" title="Aún no hay calificaciones" text={`Aparecerán aquí en cuanto tus ${et.clientes} califiquen con estrellas.`} />
                   ) : (
                     <>
                       <RatingBreakdown value={califTab} rows={[5, 4, 3, 2, 1].map(star => ({ star, count: conEstrellasTab.filter(r => r.estrellas === star).length }))} />
@@ -631,7 +653,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
               <div style={{ marginTop: 32 }}>
                 <Card title="Comentarios" meta={`${comentFiltrados.length} ${comentFiltrados.length === 1 ? 'comentario' : 'comentarios'}`}>
                   {conTextoTab.length === 0 ? (
-                    <EmptyState inline icon="message" title="Aún no hay comentarios" text="Los comentarios que dejen tus huéspedes, con o sin calificación, aparecerán aquí." />
+                    <EmptyState inline icon="message" title="Aún no hay comentarios" text={`Los comentarios que dejen tus ${et.clientes}, con o sin calificación, aparecerán aquí.`} />
                   ) : (
                     <>
                       <div className="tk-toolbar">
@@ -671,6 +693,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
                   )}
                 </Card>
               </div>
+              </>)}
             </>
           )}
 
@@ -813,7 +836,7 @@ export function HotelDashboard({ hotelId, onBack }: Props) {
               <>
                 <PageHeader title="Ranking del equipo" subtitle="Ordenado por calificación promedio de las reseñas" />
                 {ranking.length === 0 ? (
-                  <EmptyState icon="trophy" title="Aún no hay reseñas para el ranking" text="En cuanto los huéspedes califiquen a tu equipo, verás aquí quién destaca." />
+                  <EmptyState icon="trophy" title="Aún no hay reseñas para el ranking" text={`En cuanto tus ${et.clientes} califiquen a tu equipo, verás aquí quién destaca.`} />
                 ) : (
                   <div className="tk-stack">
                     {ranking.length >= 3 && (

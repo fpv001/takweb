@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext'
 import { AccesosPanel } from '@/components/AccesosPanel'
 import { TakTarjetasPanel } from '@/components/TakTarjetasPanel'
 import { ExpedienteModal, ColaboradorAvatar, type ColaboradorCompleto } from '@/components/ExpedienteModal'
-import { HotelDashboard } from '@/routes/HotelDashboard'
+import { EstablecimientoDashboard } from '@/routes/EstablecimientoDashboard'
 import { exportCSV, formatDateFull } from '@/lib/export'
 import { googleReviewUrl, limpiarPlaceId } from '@/lib/googlePlace'
 import { etiquetasNegocio, TIPOS_NEGOCIO, type TipoNegocio, type Modulos, modulosDe, modulosPorDefecto, nombrePlan, MODULOS_INFO, migracionModulosPendiente } from '@/lib/negocio'
@@ -102,7 +102,7 @@ export function AtlasAdmin() {
 
   // Drill-down: ver hotel en detalle
   if (hotelDetalle) {
-    return <HotelDashboard hotelId={hotelDetalle} onBack={() => setHotelDetalle(null)} />
+    return <EstablecimientoDashboard hotelId={hotelDetalle} onBack={() => setHotelDetalle(null)} />
   }
 
   function exportarPropinas() {

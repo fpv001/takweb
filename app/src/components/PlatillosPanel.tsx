@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import {
-  borrarFotoPlatillo, fotoPlatilloUrl, subirFotoPlatillo, type CalificacionPlatillo, type Platillo,
+  borrarFotoPlatillo, fotoPesada, fotoPlatilloUrl, optimizarFotoPlatillo, subirFotoPlatillo, type CalificacionPlatillo, type Platillo,
 } from '@/lib/platillos'
 import type { Sucursal } from '@/components/SucursalesPanel'
 import {
@@ -9,6 +9,7 @@ import {
   EmptyState, Card, Stars, Spinner, SectionHeader,
 } from '@/components/UI'
 import { Icon } from '@/components/Icon'
+import { AjustarFoto } from '@/components/AjustarFoto'
 
 type Props = { hotelId: string; sucursales: Sucursal[] }
 
@@ -23,8 +24,39 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState<Platillo | 'new' | null>(null)
   const [aviso, setAviso] = useState('')
+  // Fotos pesadas (PNG de Safari o muy grandes) que hacen lenta la página del cliente
+  const [pesadas, setPesadas] = useState<Platillo[]>([])
+  const [optimizando, setOptimizando] = useState<{ hechas: number; total: number } | null>(null)
 
   useEffect(() => { load() }, [hotelId])
+
+  async function revisarFotos(lista: Platillo[]) {
+    const conFoto = lista.filter(p => p.foto_path)
+    const marcas = await Promise.all(conFoto.map(p => fotoPesada(p.foto_path!)))
+    setPesadas(conFoto.filter((_, i) => marcas[i]))
+  }
+
+  // Una por una: sube la versión ligera, apunta el platillo a ella y luego borra la vieja
+  async function optimizarFotos() {
+    const lista = pesadas
+    let fallos = 0
+    setOptimizando({ hechas: 0, total: lista.length })
+    for (const [i, p] of lista.entries()) {
+      try {
+        const nueva = await optimizarFotoPlatillo(hotelId, p.foto_path!)
+        const { error } = await supabase.from('platillos').update({ foto_path: nueva }).eq('id', p.id)
+        if (error) { await borrarFotoPlatillo(nueva); throw error }
+        await borrarFotoPlatillo(p.foto_path!)
+      } catch (err) {
+        console.error('Error optimizando foto de', p.nombre, err)
+        fallos++
+      }
+      setOptimizando({ hechas: i + 1, total: lista.length })
+    }
+    setOptimizando(null)
+    if (fallos) setAviso(`No se pudieron optimizar ${fallos} ${fallos === 1 ? 'foto' : 'fotos'}. Intenta de nuevo.`)
+    load()
+  }
 
   async function load() {
     const [{ data: pl, error: e1 }, { data: cs, error: e2 }] = await Promise.all([
@@ -36,6 +68,7 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
     setPlatillos((pl as Platillo[]) ?? [])
     setCalifs((cs as CalificacionPlatillo[]) ?? [])
     setLoading(false)
+    revisarFotos((pl as Platillo[]) ?? [])
   }
 
   async function toggle(p: Platillo) {
@@ -48,7 +81,6 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
     const cs = califs.filter(c => c.platillo_id === p.id)
     return [p.id, { n: cs.length, promedio: cs.length ? cs.reduce((s, c) => s + c.estrellas, 0) / cs.length : 0 }]
   }))
-  const comentarios = califs.filter(c => c.comentario).slice(0, 20)
   const nombreSucursal = (id: string | null) => id ? sucursales.find(s => s.id === id)?.nombre ?? '—' : 'Todas'
 
   if (loading) return <Spinner />
@@ -61,6 +93,18 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
         action={<Btn icon="plus" onClick={() => setModal('new')}>Nuevo platillo</Btn>}
       />
       {aviso && <Alert>{aviso}</Alert>}
+      {pesadas.length > 0 && (
+        <Alert tone="warning">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>
+              {optimizando
+                ? `Optimizando fotos… ${optimizando.hechas} de ${optimizando.total}`
+                : `${pesadas.length} ${pesadas.length === 1 ? 'foto pesa' : 'fotos pesan'} de más y hacen que el menú tarde en cargar para tus clientes.`}
+            </span>
+            <Btn small onClick={optimizarFotos} disabled={!!optimizando} loading={!!optimizando}>Optimizar fotos</Btn>
+          </div>
+        </Alert>
+      )}
       {platillos.length === 0 ? (
         <EmptyState
           icon="camera"
@@ -98,29 +142,7 @@ export function PlatillosPanel({ hotelId, sucursales }: Props) {
       )}
 
       {platillos.length > 0 && (
-        <>
-          <SectionHeader title="Comentarios recientes" subtitle="Lo que escriben tus clientes sobre cada platillo" />
-          <Card>
-            {comentarios.length === 0 ? (
-              <EmptyState inline icon="message" title="Sin comentarios aún" text="Aparecerán aquí cuando un cliente comente un platillo." />
-            ) : (
-              <div className="tk-list">
-                {comentarios.map(c => (
-                  <div key={c.id} className="tk-list__item">
-                    <div className="tk-list__main">
-                      <p className="tk-list__name">{platillos.find(p => p.id === c.platillo_id)?.nombre ?? '—'}</p>
-                      <p className="tk-list__meta" style={{ whiteSpace: 'normal' }}>{c.comentario}</p>
-                    </div>
-                    <div className="tk-list__end">
-                      <Stars value={c.estrellas} />
-                      <span className="tk-list__meta">{formatDate(c.created_at)}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </>
+        <p className="tk-muted" style={{ marginTop: 16 }}>Las reseñas y comentarios de cada platillo están en Reseñas › Platillos.</p>
       )}
 
       {modal !== null && (
@@ -147,16 +169,33 @@ function PlatilloModal({ hotelId, platillo, sucursales, siguienteOrden, onClose,
   const [preview, setPreview] = useState<string | null>(fotoPlatilloUrl(platillo?.foto_path ?? null))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // original: la foto completa (sin recortar) para poder volver a acomodarla; ajustando: editor abierto
+  const [original, setOriginal] = useState<string | null>(preview)
+  const [ajustando, setAjustando] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const urls = useRef<string[]>([])
 
-  useEffect(() => () => { if (archivo && preview) URL.revokeObjectURL(preview) }, [archivo, preview])
+  useEffect(() => () => urls.current.forEach(u => URL.revokeObjectURL(u)), [])
+
+  function objectUrl(f: Blob) {
+    const u = URL.createObjectURL(f)
+    urls.current.push(u)
+    return u
+  }
 
   function elegirFoto(f: File | undefined) {
+    if (inputRef.current) inputRef.current.value = ''
     if (!f) return
     if (!f.type.startsWith('image/')) { setError('Elige una imagen (JPG, PNG o WebP).'); return }
     setError('')
+    setAjustando(objectUrl(f))
+  }
+
+  function fotoAcomodada(f: File) {
+    setOriginal(ajustando)
     setArchivo(f)
-    setPreview(URL.createObjectURL(f))
+    setPreview(objectUrl(f))
+    setAjustando(null)
   }
 
   async function handleSave() {
@@ -189,15 +228,21 @@ function PlatilloModal({ hotelId, platillo, sucursales, siguienteOrden, onClose,
 
   return (
     <Modal title={platillo ? 'Editar platillo' : 'Nuevo platillo'} onClose={onClose}>
-      <FormField label="Foto" hint="Una foto clara del platillo. Se ajusta automáticamente para cargar rápido.">
+      <FormField label="Foto" hint="Una foto clara del platillo. Usa «Acomodar foto» para centrarla como quieres que se vea.">
         <button type="button" className="tk-dish-upload" onClick={() => inputRef.current?.click()}>
           {preview ? <img src={preview} alt="Vista previa del platillo" /> : (
             <span className="tk-dish-upload__empty"><Icon name="camera" /><span>Elegir foto</span></span>
           )}
         </button>
         <input ref={inputRef} type="file" accept="image/*" hidden onChange={e => elegirFoto(e.target.files?.[0])} />
-        {preview && <Btn small variant="secondary" icon="camera" onClick={() => inputRef.current?.click()}>Cambiar foto</Btn>}
+        {preview && (
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Btn small variant="secondary" icon="camera" onClick={() => inputRef.current?.click()}>Cambiar foto</Btn>
+            {original && <Btn small variant="secondary" onClick={() => setAjustando(original)}>Acomodar foto</Btn>}
+          </span>
+        )}
       </FormField>
+      {ajustando && <AjustarFoto src={ajustando} onCancel={() => setAjustando(null)} onListo={fotoAcomodada} />}
       <FormField label="Nombre del platillo">
         <Input value={nombre} onChange={setNombre} placeholder="Tacos al pastor" />
       </FormField>
