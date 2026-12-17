@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { getInitials, formatMXN, detectLang } from '@/lib/utils'
 import { googleReviewUrl } from '@/lib/googlePlace'
-import { Alert, Avatar, Btn, Skeleton } from '@/components/UI'
+import { Alert, Avatar, Btn } from '@/components/UI'
 import { Icon, type IconName } from '@/components/Icon'
 import { GuestBar } from '@/components/GuestBar'
+import { GuestSkeleton } from '@/components/GuestSkeleton'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { PlatillosCalificar, faltanEstrellasPlatillos, mensajeFaltanEstrellas, type PlatilloElegido } from '@/components/PlatillosCalificar'
 import { claveResenaColaborador, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
@@ -183,6 +184,7 @@ export function TipPage({ linkId }: Props) {
   const [step, setStep] = useState<Step>('review')
   // Lo que tak! tiene activo para este negocio; sin propinas, la liga solo pide reseña
   const [mods, setMods] = useState<ModulosPublicos>(MODULOS_PUBLICOS_SEGUROS)
+  const [modsListos, setModsListos] = useState(false)
   const PROPINAS = mods.propinas
   const [hasVisited, setHasVisited] = useState(false)
 
@@ -253,6 +255,7 @@ export function TipPage({ linkId }: Props) {
     const m = await fetchModulosPublicos((data as Colaborador).hotel_id)
     if (!m.colaboradores) { setNotFound(true); return }
     setMods(m)
+    setModsListos(true)
     // De vuelta de Google se retoma en la propina; si no, se empieza en el menú de opciones
     if (m.propinas) setStep(leerFlow(linkId) ? 'tip' : 'landing')
 
@@ -597,18 +600,8 @@ export function TipPage({ linkId }: Props) {
     </div>
   )
 
-  if (!colaborador) return (
-    <div className="tk-guest" aria-busy="true">
-      <GuestBar />
-      <header className="tk-ghead" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-        <Skeleton h={88} w={88} r={999} />
-        <Skeleton h={28} w={180} />
-      </header>
-      <main className="tk-gcard" style={{ gap: 12 }}>
-        <Skeleton h={72} r={20} /><Skeleton h={72} r={20} /><Skeleton h={72} r={20} />
-      </main>
-    </div>
-  )
+  // Hasta saber los módulos (marca y colores) no se pinta nada de tak!: evita el destello coral
+  if (!colaborador || !modsListos) return <GuestSkeleton />
 
   if (step === 'success') return (
     <div className="tk-guest">

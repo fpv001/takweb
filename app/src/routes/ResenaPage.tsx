@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { detectLang } from '@/lib/utils'
 import { copiarTexto, googleReviewUrl } from '@/lib/googlePlace'
-import { Alert, Avatar, Btn, Skeleton } from '@/components/UI'
+import { Alert, Avatar, Btn } from '@/components/UI'
 import { BottomSheet } from '@/components/BottomSheet'
 import { Icon } from '@/components/Icon'
 import { GuestBar } from '@/components/GuestBar'
+import { GuestSkeleton } from '@/components/GuestSkeleton'
 import { enviarCalificacionesPlatillos, fetchPlatillosPublicos, type PlatilloPublico } from '@/lib/platillos'
 import { AgradecerGrupo } from '@/components/AgradecerGrupo'
 import { claveResenaDock, marcarResena, mensajeEspera, minutosParaResenar } from '@/lib/limite'
@@ -267,17 +268,7 @@ export function ResenaPage({ linkId }: Props) {
     </div>
   )
 
-  if (!punto) return (
-    <div className="tk-guest" aria-busy="true">
-      <GuestBar />
-      <header className="tk-ghead" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-        <Skeleton h={28} w={180} />
-      </header>
-      <main className="tk-gcard" style={{ gap: 12 }}>
-        <Skeleton h={72} r={20} /><Skeleton h={72} r={20} />
-      </main>
-    </div>
-  )
+  if (!punto) return <GuestSkeleton avatar={false} />
 
   const header = (
     <>

@@ -4,6 +4,7 @@ import { Btn, AppSkeleton, LaunchScreen } from '@/components/UI'
 import { Icon } from '@/components/Icon'
 import { CambiarPassword } from '@/components/CambiarPassword'
 import { AvisoCookies } from '@/components/AvisoCookies'
+import { GuestSkeleton } from '@/components/GuestSkeleton'
 import { loadAtlas, loadColaborador, loadCookies, loadEstablecimiento, loadLogin, loadResena, loadTakCard, loadTip } from '@/routes/loaders'
 
 // Cada ruta es su propio archivo: el huésped no descarga los paneles ni las gráficas
@@ -39,9 +40,9 @@ export function App() {
   // ── Rutas públicas — no requieren login ──────────────────────────────────
   const tipMatch = path.match(/^\/tip\/(.+)$/)
   if (/^\/cookies\/?$/.test(path)) return <Suspense fallback={<LaunchScreen />}><PoliticaCookies /></Suspense>
-  if (tipMatch) return <Suspense fallback={<LaunchScreen />}><TipPage linkId={tipMatch[1]} /><AvisoCookies /></Suspense>
+  if (tipMatch) return <Suspense fallback={<GuestSkeleton />}><TipPage linkId={tipMatch[1]} /><AvisoCookies /></Suspense>
   const resenaMatch = path.match(/^\/r\/(.+)$/)
-  if (resenaMatch) return <Suspense fallback={<LaunchScreen />}><ResenaPage linkId={resenaMatch[1]} /><AvisoCookies /></Suspense>
+  if (resenaMatch) return <Suspense fallback={<GuestSkeleton avatar={false} />}><ResenaPage linkId={resenaMatch[1]} /><AvisoCookies /></Suspense>
   // Pulsera tak! de un admin: linktree "Conoce tak!"
   const takMatch = path.match(/^\/k\/([a-z0-9]+)\/?$/)
   if (takMatch) return <Suspense fallback={<LaunchScreen />}><TakCardPage codigo={takMatch[1]} /><AvisoCookies /></Suspense>
