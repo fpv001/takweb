@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { detectLang } from '@/lib/utils'
-import { copiarTexto, googleReviewUrl } from '@/lib/googlePlace'
-import { Alert, Avatar, Btn, Skeleton } from '@/components/UI'
+import { Avatar, Btn, Skeleton } from '@/components/UI'
+import { DemoRestaurante } from '@/components/DemoRestaurante'
 import { Icon, type IconName } from '@/components/Icon'
 import logoUrl from '@/assets/tak-logo.webp'
 
 // Pulsera tak! de un admin (/k/<codigo>): linktree "Conoce tak!".
 //   Conoce tak!          -> landing (tak_config.conoce_url)
-//   Deja una reseña      -> estrellas + comentario; 4-5 estrellas y Place ID -> Google con el texto copiado
+//   Pruébalo en un restaurante -> demo de la liga de un colaborador (servicio, platillos y propina), no guarda nada
 //   Ver video            -> el video de tak! (pulsera y dock, vertical) se reproduce aquí mismo (app/public/videos)
 // Cada toque se registra por pulsera (registrar_tak_evento) para medir a cada admin.
 
@@ -19,26 +19,13 @@ const translations = {
     title: 'Conoce tak!',
     conoce: 'Conoce tak!',
     conoceDesc: 'Reseñas y propinas digitales para tu negocio',
-    resena: 'Deja una reseña a tak!',
-    resenaDesc: 'Cuéntanos qué te pareció',
+    resena: 'Pruébalo en un restaurante',
+    resenaDesc: 'Demo: califica servicio, platillos y deja propina',
     video: 'Ver video',
     videoDesc: 'Dock y pulsera tak!',
     videoTitle: 'Así funciona tak!',
     soon: 'Próximamente',
     back: 'Volver',
-    reviewTitle: '¿Qué te pareció tak!?',
-    placeholder: 'Cuéntanos qué te pareció (opcional)...',
-    starLabel: (n: number) => `${n} de 5 estrellas`,
-    send: 'Enviar',
-    sending: 'Enviando...',
-    publish: 'Publicar en Google',
-    googleTitle: 'Publica tu reseña en Google en 3 pasos',
-    googleSteps: ['Escribe tu comentario aquí abajo.', 'Toca «Publicar en Google»: lo copiamos por ti.', 'En Google, elige tus estrellas, mantén presionado el cuadro de texto y toca Pegar.'],
-    helpImprove: 'Tu comentario nos ayuda a mejorar',
-    copied: 'Tu comentario ya está copiado. En Google, mantén presionado el cuadro de texto y toca Pegar.',
-    thanks: '¡Gracias por tu reseña!',
-    thanksSub: 'Nos ayuda muchísimo a seguir creciendo.',
-    saveError: 'No se pudo guardar tu reseña. Intenta de nuevo.',
     notAvailable: 'Esta pulsera no está disponible',
     notAvailableSub: 'Pero puedes conocer tak! aquí abajo.',
     footer: 'Hecho con',
@@ -49,26 +36,13 @@ const translations = {
     title: 'Meet tak!',
     conoce: 'Meet tak!',
     conoceDesc: 'Digital reviews and tips for your business',
-    resena: 'Leave tak! a review',
-    resenaDesc: 'Tell us what you think',
+    resena: 'Try it at a restaurant',
+    resenaDesc: 'Demo: rate service and dishes, leave a tip',
     video: 'Watch the video',
     videoDesc: 'tak! dock and wristband',
     videoTitle: 'How tak! works',
     soon: 'Coming soon',
     back: 'Back',
-    reviewTitle: 'What did you think of tak!?',
-    placeholder: 'Tell us what you think (optional)...',
-    starLabel: (n: number) => `${n} out of 5 stars`,
-    send: 'Send',
-    sending: 'Sending...',
-    publish: 'Post on Google',
-    googleTitle: 'Post your review on Google in 3 steps',
-    googleSteps: ['Write your comment below.', 'Tap “Post on Google”: we copy it for you.', 'On Google, pick your stars, press and hold the text box and tap Paste.'],
-    helpImprove: 'Your feedback helps us improve',
-    copied: 'Your comment is copied. On Google, press and hold the text box and tap Paste.',
-    thanks: 'Thank you for your review!',
-    thanksSub: 'It really helps us keep growing.',
-    saveError: 'We could not save your review. Please try again.',
     notAvailable: 'This wristband is not available',
     notAvailableSub: 'But you can still meet tak! below.',
     footer: 'Made with',
@@ -79,8 +53,6 @@ type Tarjeta = { nombre: string; foto_url: string | null; google_place_id: strin
 type Evento = 'abrir' | 'conoce' | 'resena' | 'video' | 'google'
 
 const videoSrc = (ext: 'mp4' | 'jpg') => `${import.meta.env.BASE_URL}videos/tak.${ext}`
-
-const GOOGLE_KEY = 'tak_google_tak'
 
 // Solo se aceptan ligas http(s) o rutas del mismo sitio (nada de javascript:)
 function urlSegura(url: string | null | undefined, fallback: string | null = null) {
@@ -95,12 +67,7 @@ export function TakCardPage({ codigo }: { codigo: string }) {
 
   const [tarjeta, setTarjeta] = useState<Tarjeta | null>(null)
   const [notFound, setNotFound] = useState(false)
-  const [vista, setVista] = useState<'menu' | 'resena' | 'done' | 'video'>('menu')
-  const [estrellas, setEstrellas] = useState(0)
-  const [texto, setTexto] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [vista, setVista] = useState<'menu' | 'demo' | 'video'>('menu')
 
   useEffect(() => { cargar() }, [codigo])
 
@@ -135,46 +102,10 @@ export function TakCardPage({ codigo }: { codigo: string }) {
     registrar('video')
   }
 
-  function abrirResena() {
-    setVista('resena')
+  // El evento 'resena' ahora cuenta las aperturas del demo
+  function abrirDemo() {
+    setVista('demo')
     registrar('resena')
-  }
-
-  let yaPublico = false
-  try { yaPublico = !!localStorage.getItem(GOOGLE_KEY) } catch { /* sin almacenamiento */ }
-  const googleDisponible = !!tarjeta?.google_place_id && estrellas >= 4 && !yaPublico
-
-  async function guardar(publica: boolean) {
-    const { error: e } = await supabase.rpc('registrar_tak_resena', {
-      p_codigo: codigo, p_estrellas: estrellas, p_comentario: texto.trim() || null, p_publica: publica,
-    })
-    if (e) { console.error('Error guardando reseña tak!:', e); setError(t.saveError); return false }
-    return true
-  }
-
-  async function enviar() {
-    if (estrellas === 0 || saving) return
-    setSaving(true); setError('')
-    const ok = await guardar(false)
-    setSaving(false)
-    if (ok) setVista('done')
-  }
-
-  // Copia y abre Google en el mismo gesto (iOS bloquea window.open después de un await); luego guarda
-  function publicarGoogle() {
-    if (!tarjeta?.google_place_id || estrellas < 4 || saving) return
-    const value = texto.trim()
-    if (value) copiarTexto(value)
-    window.open(googleReviewUrl(tarjeta.google_place_id), '_blank', 'noopener')
-    setCopied(!!value)
-    setSaving(true); setError('')
-    registrar('google')
-    guardar(true).then(ok => {
-      setSaving(false)
-      if (!ok) return
-      try { localStorage.setItem(GOOGLE_KEY, Date.now().toString()) } catch { /* sin almacenamiento */ }
-      setVista('done')
-    })
   }
 
   const footer = <p className="tk-gfoot">{t.footer} <strong>tak!</strong></p>
@@ -229,24 +160,7 @@ export function TakCardPage({ codigo }: { codigo: string }) {
     </header>
   )
 
-  if (vista === 'done') return (
-    <div className="tk-guest">
-      {bar}
-      {header}
-      <main className="tk-gcard">
-        <div className="tk-success" role="status">
-          <span className="tk-success__mark"><Icon name="check" /></span>
-          <h2 className="tk-success__title">{t.thanks}</h2>
-          <p className="tk-success__text">{t.thanksSub}</p>
-          {copied && <Alert tone="success">{t.copied}</Alert>}
-        </div>
-        <div className="tk-options">
-          {option(irAConoce, 'heart', t.conoce, t.conoceDesc, true)}
-        </div>
-        {footer}
-      </main>
-    </div>
-  )
+  if (vista === 'demo') return <DemoRestaurante nombre={tarjeta.nombre} foto={tarjeta.foto_url} bar={bar} footer={footer} onExit={() => setVista('menu')} />
 
   if (vista === 'video') return (
     <div className="tk-guest tk-guest--compact">
@@ -261,48 +175,6 @@ export function TakCardPage({ codigo }: { codigo: string }) {
     </div>
   )
 
-  if (vista === 'resena') return (
-    <div className="tk-guest tk-guest--compact">
-      {bar}
-      {header}
-      <main className="tk-gcard">
-        <Btn variant="text" icon="back" onClick={() => { setVista('menu'); setError('') }}>{t.back}</Btn>
-        <h2 className="tk-gtitle">{t.reviewTitle}</h2>
-        <div className="tk-rate" role="group" aria-label={t.reviewTitle}>
-          {[1, 2, 3, 4, 5].map(s => (
-            <button key={s} type="button" onClick={() => setEstrellas(s)} className={s <= estrellas ? 'is-on' : undefined}
-              aria-label={t.starLabel(s)} aria-pressed={s === estrellas}>
-              <Icon name="star" />
-            </button>
-          ))}
-        </div>
-        {googleDisponible && (
-          <Alert tone="success">
-            <strong>{t.googleTitle}</strong>
-            <ol className="tk-gsteps">{t.googleSteps.map(x => <li key={x}>{x}</li>)}</ol>
-          </Alert>
-        )}
-        {estrellas > 0 && estrellas <= 3 && <Alert tone="neutral">{t.helpImprove}</Alert>}
-        <label className="tk-field">
-          <span className="tk-sr">{t.reviewTitle}</span>
-          <textarea className="tk-textarea" placeholder={t.placeholder} value={texto} maxLength={1000}
-            onChange={e => setTexto(e.target.value)} rows={4} />
-        </label>
-        {error && <Alert>{error}</Alert>}
-        <div className="tk-gactions">
-          {estrellas > 0 && googleDisponible ? (
-            <Btn variant="secondary" icon="external" onClick={publicarGoogle} disabled={saving} loading={saving} block>
-              {saving ? t.sending : t.publish}
-            </Btn>
-          ) : estrellas > 0 ? (
-            <Btn onClick={enviar} disabled={saving} loading={saving} block>{saving ? t.sending : t.send}</Btn>
-          ) : null}
-        </div>
-        {footer}
-      </main>
-    </div>
-  )
-
   return (
     <div className="tk-guest">
       {bar}
@@ -310,7 +182,7 @@ export function TakCardPage({ codigo }: { codigo: string }) {
       <main className="tk-gcard">
         <div className="tk-options">
           {option(irAConoce, 'heart', t.conoce, t.conoceDesc, true)}
-          {option(abrirResena, 'star', t.resena, t.resenaDesc)}
+          {option(abrirDemo, 'star', t.resena, t.resenaDesc)}
           {option(abrirVideo, 'play', t.video, t.videoDesc)}
         </div>
         {footer}

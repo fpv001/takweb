@@ -29,7 +29,10 @@ export type CalificacionNueva = { platillo_id: string; estrellas: number; coment
 const BUCKET = 'platillos'
 
 export function fotoPlatilloUrl(path: string | null) {
-  return path ? supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl : null
+  if (!path) return null
+  // Ruta del propio sitio (fotos del demo en public/)
+  if (path.startsWith('/')) return path
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
 }
 
 // porColaborador: la liga es de una pulsera (/tip sin dock), no de un dock
